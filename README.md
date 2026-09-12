@@ -21,7 +21,7 @@ A product-grade CLI and interactive command center for Terraform and OpenTofu. B
 - **Doctor mode** — workspace health checks with actionable recommendations and optional drift detection
 - **Policy checks** — built-in security policy engine (no-public-S3, open security groups, missing tags, encryption, versioning)
 - **Web command center** — launch a local browser UI (`infra-guide web`) powered by the same backend as the TUI
-- **Themes** — `aurora` (default), `sunset`, `forest`, `mono`, `neon` — persisted across sessions
+- **Themes** — `hacker` (default CRT/phosphor shell), `aurora`, `sunset`, `forest`, `mono`, `neon` — persisted across sessions
 - **Shell completion** — one-line setup for bash, zsh, and fish
 - **Update notifications** — background PyPI check after each command, cached for 24 h
 - **Cost insight** — analyzes saved plan JSON for AWS cost-impact hints before `apply`
@@ -133,7 +133,7 @@ Policies included out of the box:
 
 ```bash
 infra-guide theme --list
-infra-guide theme --set neon      # aurora | sunset | forest | mono | neon
+infra-guide theme --set hacker    # hacker | aurora | sunset | forest | mono | neon
 ```
 
 ### Output values
@@ -207,6 +207,50 @@ black infra_guide/
 flake8 infra_guide/ --max-line-length=100
 ```
 
+## Release to PyPI
+
+Version lives in **two files that must stay identical**: `pyproject.toml` and `infra_guide/__init__.py`. After your feature work is committed and the tree is clean, bump with npm-style commands. Each command takes the current version, adds **exactly one** patch/minor/major step, refuses if that number already exists on PyPI or as a git tag, then commits, tags `vX.Y.Z`, and pushes. GitHub Actions publishes https://pypi.org/project/infra-guide/.
+
+```bash
+# see local vs git tag vs PyPI
+npm run version
+
+# preview the next number (no commit, no tag, no push)
+npm run patch -- --dry-run
+npm run minor -- --dry-run
+npm run major -- --dry-run
+
+# 0.9.0 -> 0.9.1   (bugfix)
+npm run patch
+
+# 0.9.1 -> 0.10.0  (feature)
+npm run minor
+
+# 0.10.0 -> 1.0.0  (breaking)
+npm run major
+```
+
+Same commands without npm:
+
+```bash
+python3 scripts/release.py --show
+python3 scripts/release.py patch --dry-run
+python3 scripts/release.py patch
+python3 scripts/release.py minor
+python3 scripts/release.py major
+```
+
+Rules the script enforces:
+
+- working tree must be clean (commit first)
+- `pyproject.toml` version must match `infra_guide/__init__.py`
+- next version must be current+1 for that part (no skipped numbers)
+- next version must not already exist on PyPI or as `vX.Y.Z`
+- if local is behind PyPI, it stops (sync first)
+- if local is already ahead of PyPI, it stops (do not bump twice)
+
+`--no-push` creates the commit and tag locally only. `--offline` skips the PyPI check.
+
 ## Project structure
 
 ```text
@@ -229,6 +273,9 @@ infra-guide/
 │   ├── preferences.py       # theme and history persistence
 │   ├── web.py               # browser command center
 │   └── guides/              # command guide modules
+├── scripts/
+│   └── release.py           # npm-style patch/minor/major PyPI release
+├── package.json             # npm run patch | minor | major
 ├── tests/
 ├── pyproject.toml
 └── README.md

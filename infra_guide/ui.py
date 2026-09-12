@@ -17,7 +17,6 @@ from rich.table import Table
 from rich.text import Text
 
 from infra_guide import __version__
-from infra_guide.logo import LogoRenderer
 from infra_guide.preferences import DEFAULT_THEME, THEMES, get_theme_palette
 
 RISK_STYLE = {
@@ -51,14 +50,13 @@ class InfraGuideUI:
         no_color: bool = False,
         theme_name: str = DEFAULT_THEME,
     ):
-        self.console = Console(no_color=no_color)
+        self.console = Console(no_color=no_color, highlight=False)
         self.no_color = no_color
         self.tool_name = tool_name
         self.tool_version = tool_version
         self.theme_name = DEFAULT_THEME
         self.palette = get_theme_palette(DEFAULT_THEME)
         self.show_logo = False
-        self.logo_renderer = LogoRenderer(no_color=no_color)
         self.set_theme(theme_name)
 
     def set_theme(self, theme_name: str):
@@ -76,59 +74,45 @@ class InfraGuideUI:
 
     def show_banner(self, snapshot: Optional[Dict[str, Any]] = None, title: str = "Command Center"):
         """Display the application banner."""
-        hero = Text()
-        hero.append("infra-guide", style=f"bold {self._color('brand')}")
-        hero.append("  ")
-        hero.append(title, style=f"bold {self._color('text')}")
-        hero.append(f"  v{__version__}", style=self._muted_style())
+        cwd = snapshot.get("cwd", ".") if snapshot else "."
+        workspace = snapshot.get("workspace", "unknown") if snapshot else "unknown"
 
-        meta = Table.grid(expand=True)
-        meta.add_column(ratio=1)
-        meta.add_column(ratio=1)
-        meta.add_column(ratio=1)
-        meta.add_column(ratio=1)
+        ident = Table.grid(padding=(0, 1))
+        ident.add_column()
+        ident.add_row(self._ascii_mark())
+        ident.add_row(Text(""))
+        ident.add_row(
+            Text.from_markup(
+                f"[bold {self._color('brand')}]INFRA-GUIDE[/]  "
+                f"[{self._muted_style()}]//[/]  "
+                f"[bold {self._color('text')}]{title.upper()}[/]  "
+                f"[{self._muted_style()}]v{__version__}[/]"
+            )
+        )
+        ident.add_row(Text(f"cwd {cwd}", style=self._muted_style()))
+        ident.add_row(Text(""))
+
+        meta = Table.grid(expand=True, padding=(0, 2, 0, 0))
+        meta.add_column()
+        meta.add_column()
+        meta.add_column()
+        meta.add_column()
         meta.add_row(
-            self._chip("Tool", self.tool_name),
-            self._chip("Version", self.tool_version),
-            self._chip("Theme", THEMES[self.theme_name]["label"]),
-            self._chip(
-                "Workspace",
-                snapshot.get("workspace", "unknown") if snapshot else "unknown",
-            ),
+            self._chip("tool", self.tool_name),
+            self._chip("ver", self.tool_version),
+            self._chip("theme", self.theme_name),
+            self._chip("ws", workspace),
         )
-
-        subtitle = (
-            Text(snapshot.get("cwd", "."), style=self._muted_style())
-            if snapshot
-            else Text("Interactive infrastructure guide", style=self._muted_style())
-        )
-
-        body = Group(hero, subtitle, Text(""), meta)
-        if self.show_logo and not self.no_color:
-            logo_width = self._logo_width()
-            logo = self.logo_renderer.render(max_width=logo_width)
-            if logo is not None:
-                body = Columns(
-                    [
-                        Panel(
-                            Align.center(logo, vertical="middle"),
-                            border_style=self._color("surface_alt"),
-                            box=box.ROUNDED,
-                            padding=(0, 1),
-                            width=logo_width + 6,
-                        ),
-                        body,
-                    ],
-                    expand=True,
-                    equal=False,
-                )
+        ident.add_row(meta)
 
         self.console.print(
             Panel(
-                body,
+                ident,
                 border_style=self._color("surface"),
-                box=box.HEAVY,
-                padding=(1, 2),
+                box=self._frame_box(),
+                padding=(0, 1),
+                subtitle=f"[{self._muted_style()}]session live · no telemetry[/]",
+                subtitle_align="right",
             )
         )
 
@@ -149,86 +133,78 @@ class InfraGuideUI:
             ("UNKNOWN", "info"),
         )
 
-        stats = [
-            self._metric_panel(
-                "Readiness",
-                readiness_label,
-                snapshot.get("readiness_label", "Workspace status"),
-                readiness_token,
+        status = Table(
+            show_header=True,
+            header_style=f"bold {self._color('muted')}",
+            box=None,
+            style=self._base_style(),
+            expand=True,
+            pad_edge=False,
+        )
+        status.add_column("readiness")
+        status.add_column("config")
+        status.add_column("state")
+        status.add_column("guardrails")
+        status.add_row(
+            Text(readiness_label, style=f"bold {self._color(readiness_token)}"),
+            Text(
+                f"{snapshot.get('tf_file_count', 0)} tf · "
+                f"{snapshot.get('module_block_count', 0)} mod · "
+                f"{snapshot.get('tfvars_file_count', 0)} vars",
+                style=self._color("accent"),
             ),
-            self._metric_panel(
-                "Config",
-                str(snapshot.get("tf_file_count", 0)),
-                f"{snapshot.get('module_block_count', 0)} modules, {snapshot.get('tfvars_file_count', 0)} var files",
-                "accent",
-            ),
-            self._metric_panel(
-                "State",
+            Text(
                 self._plain_state(
                     snapshot.get("state_present"), snapshot.get("state_resource_count")
                 ),
-                "Known infrastructure inventory",
-                "surface_alt",
+                style=self._color("surface_alt"),
             ),
-            self._metric_panel(
-                "Guardrails",
-                self._plain_guardrail(snapshot),
-                "Init, backend, and lock status",
-                "brand",
-            ),
-        ]
-        self.console.print(Columns(stats, expand=True, equal=True))
-        self.console.print()
-
-        next_step = Panel(
-            Group(
-                Text(
-                    snapshot.get("readiness_label", "Workspace status"),
-                    style=f"bold {self._color('text')}",
-                ),
-                Text(snapshot.get("recommendation", ""), style=self._base_style()),
-                Text(
-                    "\nSuggested flow: doctor -> plan --out tfplan -> apply --plan-file tfplan",
-                    style=self._muted_style(),
-                ),
-            ),
-            title=f"[bold {self._color('accent')}]Next Step[/bold {self._color('accent')}]",
-            border_style=self._color("accent"),
-            box=box.ROUNDED,
-            padding=(1, 2),
+            Text(self._plain_guardrail(snapshot), style=self._color("brand")),
         )
-
-        recent_panel = self._history_panel(history_entries[:6], "Recent Commands")
-        favorites_panel = self._favorites_panel(favorites[:6])
-
-        self.console.print(
-            Columns([next_step, recent_panel, favorites_panel], expand=True, equal=True)
-        )
-        self.console.print()
-        tips = [
-            "Tip: run `doctor --with-drift` before every production deploy.",
-            "Tip: save plans with `plan --out tfplan` then `apply --plan-file tfplan` for exact reproducibility.",
-            "Tip: use `workspace` to keep dev, staging, and prod state fully isolated.",
-            "Tip: `fmt` with `--diff` shows exactly what will change before modifying files.",
-            "Tip: `cicd` runs init → validate → plan in a non-interactive pipeline-friendly sequence.",
-            "Tip: open the web command center (`web`) for a browser-based view of the same controls.",
-            "Tip: favorite a command from its preview screen so it appears here for one-click reuse.",
-            "Tip: `policy` checks your plan against built-in security and compliance rules.",
-        ]
-        tip = tips[datetime.now().minute % len(tips)]
         self.console.print(
             Panel(
                 Group(
-                    Text(tip, style=self._muted_style()),
+                    status,
+                    Text(""),
                     Text(
-                        "Use `infra-guide --help` for full CLI reference or select a menu option above.",
+                        f"> NEXT  {snapshot.get('readiness_label', 'Workspace status')}",
+                        style=f"bold {self._color('brand')}",
+                    ),
+                    Text(
+                        snapshot.get("recommendation", ""),
+                        style=self._base_style(),
+                    ),
+                    Text(
+                        "flow: doctor -> plan --out tfplan -> apply --plan-file tfplan",
                         style=self._muted_style(),
                     ),
                 ),
-                title=f"[bold {self._color('surface_alt')}]Quick Tip[/bold {self._color('surface_alt')}]",
-                border_style=self._color("surface_alt"),
-                box=box.ROUNDED,
+                title=self._title("sys.status"),
+                border_style=self._color("surface"),
+                box=self._frame_box(),
                 padding=(0, 1),
+            )
+        )
+
+        recent_panel = self._history_panel(history_entries[:6], "hist")
+        favorites_panel = self._favorites_panel(favorites[:6])
+        self.console.print(Columns([recent_panel, favorites_panel], expand=True, equal=True))
+
+        tips = [
+            "doctor --with-drift before every production deploy",
+            "plan --out tfplan then apply --plan-file tfplan for a replayable apply",
+            "workspace isolates dev / staging / prod state",
+            "fmt --diff shows the exact HCL rewrite before it lands",
+            "cicd runs init -> validate -> plan with -input=false",
+            "web launches the same command center on localhost",
+            "favorite a command from its preview for one-key reuse",
+            "policy scans the plan against built-in security rules",
+        ]
+        tip = tips[datetime.now().minute % len(tips)]
+        self.console.print(
+            Text.from_markup(
+                f"[{self._muted_style()}]hint[/] [{self._color('accent')}]{tip}[/]  "
+                f"[{self._muted_style()}]· infra-guide --help[/]"
             )
         )
         self.console.print()
@@ -242,14 +218,16 @@ class InfraGuideUI:
         """
         table = Table(
             show_header=True,
-            header_style=f"bold {self._color('accent')}",
-            box=box.SIMPLE_HEAVY,
+            header_style=f"bold {self._color('muted')}",
+            box=box.SIMPLE_HEAD,
             style=self._base_style(),
+            pad_edge=False,
+            expand=True,
         )
-        table.add_column("Key", style=f"bold {self._color('brand')}", width=6)
-        table.add_column("Command", style=f"bold {self._color('accent_alt')}", width=14)
-        table.add_column("Purpose", style=self._base_style())
-        table.add_column("Risk", justify="center", width=12)
+        table.add_column("key", style=f"bold {self._color('brand')}", width=4)
+        table.add_column("cmd", style=f"bold {self._color('accent_alt')}", width=12)
+        table.add_column("purpose", style=self._base_style())
+        table.add_column("risk", justify="right", width=8)
 
         menu_items = [
             ("1", "doctor", "Workspace health checks and recommendations", "low"),
@@ -278,16 +256,15 @@ class InfraGuideUI:
         self.console.print(
             Panel(
                 table,
-                title=f"[bold {self._color('brand')}]Command Palette[/bold {self._color('brand')}]",
+                title=self._title("cmd.palette"),
                 border_style=self._color("surface"),
-                box=box.ROUNDED,
-                padding=(1, 2),
+                box=self._frame_box(),
+                padding=(0, 1),
             )
         )
-        self.console.print()
 
         return Prompt.ask(
-            f"[bold {self._color('accent')}]Select an option[/bold {self._color('accent')}]",
+            f"[bold {self._color('brand')}]ig>[/] [bold {self._color('accent')}]select[/]",
             choices=[
                 "1",
                 "2",
@@ -333,10 +310,10 @@ class InfraGuideUI:
                     Text(description, style=self._base_style()),
                     Text(f"\nRisk: {badge}", style=f"bold {accent_color}"),
                 ),
-                title=f"[bold {self._color('brand')}]Command Guide[/bold {self._color('brand')}]",
+                title=self._title("cmd.guide"),
                 border_style=accent_color,
-                box=box.ROUNDED,
-                padding=(1, 2),
+                box=self._frame_box(),
+                padding=(0, 1),
             )
         )
         self.console.print()
@@ -345,7 +322,7 @@ class InfraGuideUI:
             flags_table = Table(
                 show_header=True,
                 header_style=f"bold {self._color('accent')}",
-                box=box.SIMPLE_HEAVY,
+                box=box.SIMPLE_HEAD,
                 style=self._base_style(),
             )
             flags_table.add_column("Flag", style=f"bold {self._color('accent_alt')}", width=24)
@@ -357,9 +334,9 @@ class InfraGuideUI:
             self.console.print(
                 Panel(
                     flags_table,
-                    title=f"[bold {self._color('accent')}]Useful Flags[/bold {self._color('accent')}]",
+                    title=self._title("flags"),
                     border_style=self._color("accent"),
-                    box=box.ROUNDED,
+                    box=self._frame_box(),
                 )
             )
             self.console.print()
@@ -369,9 +346,9 @@ class InfraGuideUI:
             self.console.print(
                 Panel(
                     example_text,
-                    title=f"[bold {self._color('surface_alt')}]Examples[/bold {self._color('surface_alt')}]",
+                    title=self._title("examples"),
                     border_style=self._color("surface_alt"),
-                    box=box.ROUNDED,
+                    box=self._frame_box(),
                 )
             )
             self.console.print()
@@ -385,9 +362,9 @@ class InfraGuideUI:
             self.console.print(
                 Panel(
                     practices_text,
-                    title=f"[bold {self._color('success')}]Best Practices[/bold {self._color('success')}]",
+                    title=self._title("best.practices"),
                     border_style=self._color("success"),
-                    box=box.ROUNDED,
+                    box=self._frame_box(),
                 )
             )
             self.console.print()
@@ -400,9 +377,9 @@ class InfraGuideUI:
             self.console.print(
                 Panel(
                     warning_text,
-                    title=f"[bold {self._color('warning')}]Warnings[/bold {self._color('warning')}]",
+                    title=self._title("warnings"),
                     border_style=self._color("warning"),
-                    box=box.ROUNDED,
+                    box=self._frame_box(),
                 )
             )
             self.console.print()
@@ -411,7 +388,11 @@ class InfraGuideUI:
         """Allow the user to add optional CLI flags before execution."""
         while True:
             raw_args = Prompt.ask(
-                f"[{self._color('accent')}]Optional extra flags (press Enter to skip)[/{self._color('accent')}]",
+                (
+                    f"[bold {self._color('brand')}]ig>[/] "
+                    f"[{self._color('accent')}]flags[/] "
+                    f"[{self._muted_style()}](enter to skip)[/]"
+                ),
                 default="",
             ).strip()
 
@@ -438,10 +419,10 @@ class InfraGuideUI:
                     Text(f"Risk level: {badge}", style=f"bold {self._color(token)}"),
                     Text(favorite_label, style=favorite_color),
                 ),
-                title=f"[bold {self._color('brand')}]Command Preview[/bold {self._color('brand')}]",
+                title=self._title("exec.preview"),
                 border_style=self._color(token),
-                box=box.ROUNDED,
-                padding=(1, 2),
+                box=self._frame_box(),
+                padding=(0, 1),
             )
         )
         self.console.print()
@@ -450,11 +431,17 @@ class InfraGuideUI:
         """Ask whether the current preview should toggle favorite state."""
         if is_favorite:
             return Confirm.ask(
-                f"[{self._color('warning')}]Remove this command from favorites?[/]",
+                (
+                    f"[bold {self._color('brand')}]ig>[/] "
+                    f"[{self._color('warning')}]unlink favorite?[/]"
+                ),
                 default=False,
             )
         return Confirm.ask(
-            f"[{self._color('accent')}]Add this command to favorites for quick reuse?[/]",
+            (
+                f"[bold {self._color('brand')}]ig>[/] "
+                f"[{self._color('accent')}]pin to favorites?[/]"
+            ),
             default=False,
         )
 
@@ -462,7 +449,10 @@ class InfraGuideUI:
         """Ask user to confirm command execution."""
         default_choice = risk_level == "low"
         return Confirm.ask(
-            f"[bold {self._color('warning')}]Execute '{command}' now?[/bold {self._color('warning')}]",
+            (
+                f"[bold {self._color('brand')}]ig>[/] "
+                f"[bold {self._color('warning')}]exec[/] '{command}' ?"
+            ),
             default=default_choice,
         )
 
@@ -471,10 +461,11 @@ class InfraGuideUI:
         self.console.print()
         self.console.print(
             Panel(
-                Text(f"Executing: {command}", style=f"bold {self._color('text')}"),
+                Text(f"$ {command}", style=f"bold {self._color('text')}"),
+                title=self._title("exec"),
                 border_style=self._color("surface"),
-                box=box.HEAVY,
-                padding=(1, 2),
+                box=self._frame_box(),
+                padding=(0, 1),
             )
         )
         self.console.print()
@@ -486,7 +477,7 @@ class InfraGuideUI:
             ("UNKNOWN", "info"),
         )
 
-        table = Table(show_header=False, box=box.SIMPLE_HEAVY, padding=(0, 1))
+        table = Table(show_header=False, box=box.SIMPLE_HEAD, padding=(0, 1), pad_edge=False)
         table.add_column(style=f"bold {self._color('accent')}", width=18)
         table.add_column(style=self._base_style())
         table.add_row("Directory", snapshot.get("cwd", "."))
@@ -516,10 +507,10 @@ class InfraGuideUI:
                         style=self._base_style(),
                     ),
                 ),
-                title=f"[bold {self._color('brand')}]{title}[/bold {self._color('brand')}]",
+                title=self._title(title.lower().replace(" ", ".")),
                 border_style=self._color(readiness_token),
-                box=box.ROUNDED,
-                padding=(1, 2),
+                box=self._frame_box(),
+                padding=(0, 1),
             )
         )
         self.console.print()
@@ -561,8 +552,8 @@ class InfraGuideUI:
                     body,
                     title=f"[bold {title_color}]{theme_name}[/bold {title_color}]",
                     border_style=data["surface"],
-                    box=box.ROUNDED,
-                    padding=(1, 2),
+                    box=self._frame_box(),
+                    padding=(0, 1),
                 )
             )
         self.console.print(Columns(panels, expand=True, equal=True))
@@ -583,16 +574,21 @@ class InfraGuideUI:
                 Group(
                     Text(cost_data.get("summary", ""), style=self._base_style()),
                     Text(
-                        f"\nConfidence: {cost_data.get('confidence', 'low').upper()}  •  Impact: {impact}",
+                        (
+                            f"\nConfidence: {cost_data.get('confidence', 'low').upper()}"
+                            f"  •  Impact: {impact}"
+                        ),
                         style=f"bold {self._color(token)}",
                     ),
                     Text(""),
                     detail_text,
                 ),
-                title=f"[bold {self._color(token)}]{cost_data.get('title', 'Cost Insight')}[/bold {self._color(token)}]",
+                title=self._title(
+                    str(cost_data.get("title", "cost.insight")).lower().replace(" ", ".")
+                ),
                 border_style=self._color(token),
-                box=box.ROUNDED,
-                padding=(1, 2),
+                box=self._frame_box(),
+                padding=(0, 1),
             )
         )
         self.console.print()
@@ -600,40 +596,47 @@ class InfraGuideUI:
     def show_success(self, message: str):
         """Display success message."""
         self.console.print(
-            f"\n[bold {self._color('success')}]OK[/bold {self._color('success')}] {message}\n"
+            f"\n[bold {self._color('success')}][+][/bold {self._color('success')}] {message}\n"
         )
 
     def show_error(self, message: str):
         """Display error message."""
         self.console.print(
-            f"\n[bold {self._color('danger')}]ERROR[/bold {self._color('danger')}] {message}\n"
+            f"\n[bold {self._color('danger')}][-][/bold {self._color('danger')}] {message}\n"
         )
 
     def show_info(self, message: str):
         """Display info message."""
         self.console.print(
-            f"\n[bold {self._color('info')}]INFO[/bold {self._color('info')}] {message}\n"
+            f"\n[bold {self._color('info')}][*][/bold {self._color('info')}] {message}\n"
         )
 
     def wait_for_enter(self):
         """Wait for user to press Enter."""
         self.console.print()
-        Prompt.ask("[dim]Press Enter to continue[/dim]", default="")
+        Prompt.ask(
+            f"[bold {self._color('brand')}]ig>[/] [{self._muted_style()}]continue[/]",
+            default="",
+        )
 
     def show_no_tool_error(self):
         """Display error when no tool is detected."""
         error_panel = Panel(
             Text.from_markup(
-                "[bold red]No infrastructure tool found.[/bold red]\n\n"
-                "[white]infra-guide requires either [bold green]Terraform[/bold green] "
-                "or [bold green]OpenTofu[/bold green] in PATH.[/white]\n\n"
-                "[cyan]Terraform:[/cyan] https://www.terraform.io/downloads\n"
-                "[cyan]OpenTofu:[/cyan] https://opentofu.org/docs/intro/install/\n\n"
-                "[dim]Install one of them and try again.[/dim]"
+                f"[bold {self._color('danger')}][-] no infrastructure tool on PATH[/]\n\n"
+                f"[{self._color('text')}]infra-guide needs "
+                f"[bold {self._color('success')}]terraform[/] "
+                f"or [bold {self._color('success')}]tofu[/][/]\n\n"
+                f"[{self._color('accent')}]terraform[/]  "
+                "https://www.terraform.io/downloads\n"
+                f"[{self._color('accent')}]opentofu [/]  "
+                "https://opentofu.org/docs/intro/install/\n\n"
+                f"[{self._muted_style()}]install one, then relaunch[/]"
             ),
+            title=self._title("boot.fail"),
             border_style=self._color("danger"),
-            box=box.HEAVY,
-            padding=(1, 2),
+            box=self._frame_box(),
+            padding=(0, 1),
         )
         self.console.print()
         self.console.print(error_panel)
@@ -647,25 +650,25 @@ class InfraGuideUI:
                 Align.center(
                     Group(
                         Text(
-                            "Thanks for using infra-guide.",
+                            "connection closed.",
                             style=f"bold {self._color('brand')}",
                             justify="center",
                         ),
                         Text(
-                            "Ship safe. Ship reviewed. Ship confidently.",
+                            "stay curious. stay careful. ship reviewed.",
                             style=self._muted_style(),
                             justify="center",
                         ),
                         Text(""),
                         Text(
-                            f"v{__version__}  •  github.com/iamtejas23/infra-guide",
+                            f"infra-guide v{__version__}  |  github.com/iamtejas23/infra-guide",
                             style=self._muted_style(),
                             justify="center",
                         ),
                     )
                 ),
                 border_style=self._color("brand"),
-                box=box.DOUBLE,
+                box=self._frame_box(),
                 padding=(1, 4),
             )
         )
@@ -679,8 +682,8 @@ class InfraGuideUI:
                 Text(subtitle, style=self._muted_style()),
             ),
             border_style=self._color(token),
-            box=box.ROUNDED,
-            padding=(1, 2),
+            box=self._frame_box(),
+            padding=(0, 1),
         )
 
     def _history_panel(self, history_entries: List[Dict[str, Any]], title: str) -> Panel:
@@ -688,11 +691,11 @@ class InfraGuideUI:
             content = Text("No commands run yet in this profile.", style=self._muted_style())
         else:
             table = Table(
-                show_header=True, box=box.SIMPLE, header_style=f"bold {self._color('accent')}"
+                show_header=True, box=box.SIMPLE_HEAD, header_style=f"bold {self._color('muted')}"
             )
-            table.add_column("When", style=self._muted_style(), width=12)
-            table.add_column("Command", style=self._base_style())
-            table.add_column("Code", justify="right", width=6)
+            table.add_column("when", style=self._muted_style(), width=12)
+            table.add_column("cmd", style=self._base_style())
+            table.add_column("rc", justify="right", width=4)
             for entry in history_entries:
                 when = self._relative_time(entry.get("timestamp", ""))
                 label = entry.get("label", entry.get("command_name", "command"))
@@ -707,10 +710,10 @@ class InfraGuideUI:
 
         return Panel(
             content,
-            title=f"[bold {self._color('surface_alt')}]{title}[/bold {self._color('surface_alt')}]",
+            title=self._title(title.lower().replace(" ", ".")),
             border_style=self._color("surface_alt"),
-            box=box.ROUNDED,
-            padding=(1, 1),
+            box=self._frame_box(),
+            padding=(0, 1),
         )
 
     def _favorites_panel(self, favorites: List[Dict[str, Any]]) -> Panel:
@@ -721,10 +724,10 @@ class InfraGuideUI:
             )
         else:
             table = Table(
-                show_header=True, box=box.SIMPLE, header_style=f"bold {self._color('accent')}"
+                show_header=True, box=box.SIMPLE_HEAD, header_style=f"bold {self._color('muted')}"
             )
-            table.add_column("Command", style=self._base_style())
-            table.add_column("Saved", style=self._muted_style(), width=12)
+            table.add_column("cmd", style=self._base_style())
+            table.add_column("saved", style=self._muted_style(), width=12)
             for entry in favorites:
                 created_at = entry.get("created_at", "").split("T")[0]
                 table.add_row(entry.get("label", "command"), created_at)
@@ -732,17 +735,19 @@ class InfraGuideUI:
 
         return Panel(
             content,
-            title=f"[bold {self._color('accent')}]Favorites[/bold {self._color('accent')}]",
+            title=self._title("fav"),
             border_style=self._color("accent"),
-            box=box.ROUNDED,
-            padding=(1, 1),
+            box=self._frame_box(),
+            padding=(0, 1),
         )
 
     def _chip(self, label: str, value: str) -> Text:
         chip = Text()
-        chip.append(f" {label} ", style=f"bold {self._color('text')} on {self._color('chip_bg')}")
-        chip.append(" ")
+        chip.append("[", style=self._muted_style())
+        chip.append(str(label).upper(), style=self._muted_style())
+        chip.append(":", style=self._muted_style())
         chip.append(str(value), style=f"bold {self._color('brand')}")
+        chip.append("]", style=self._muted_style())
         return chip
 
     def _status_badge(self, text: str, token: str) -> str:
@@ -804,10 +809,10 @@ class InfraGuideUI:
             self.console.print(
                 Panel(
                     Text("No outputs declared in this workspace.", style=self._muted_style()),
-                    title=f"[bold {self._color('brand')}]Output[/bold {self._color('brand')}]",
+                    title=self._title("output"),
                     border_style=self._color("surface"),
-                    box=box.ROUNDED,
-                    padding=(1, 2),
+                    box=self._frame_box(),
+                    padding=(0, 1),
                 )
             )
         else:
@@ -817,10 +822,10 @@ class InfraGuideUI:
             self.console.print(
                 Panel(
                     syntax,
-                    title=f"[bold {self._color('brand')}]{command}[/bold {self._color('brand')}]",
+                    title=self._title(command),
                     border_style=self._color("accent"),
-                    box=box.ROUNDED,
-                    padding=(1, 2),
+                    box=self._frame_box(),
+                    padding=(0, 1),
                 )
             )
         self.console.print()
@@ -837,9 +842,9 @@ class InfraGuideUI:
             return
 
         if violations == 0:
-            token, label = "success", "All Policy Checks Passed"
+            token, label = "success", "[+] all policy checks passed"
         else:
-            token, label = "warning", f"{violations} Policy Violation(s) Detected"
+            token, label = "warning", f"[-] {violations} policy violation(s)"
 
         self.console.print(
             Panel(
@@ -847,10 +852,10 @@ class InfraGuideUI:
                     Text(label, style=f"bold {self._color(token)}"),
                     Text(f"Passed {passed}/{total} checks.", style=self._base_style()),
                 ),
-                title=f"[bold {self._color('brand')}]Policy Report[/bold {self._color('brand')}]",
+                title=self._title("policy.report"),
                 border_style=self._color(token),
-                box=box.ROUNDED,
-                padding=(1, 2),
+                box=self._frame_box(),
+                padding=(0, 1),
             )
         )
         self.console.print()
@@ -865,7 +870,7 @@ class InfraGuideUI:
             table = Table(
                 show_header=True,
                 header_style=f"bold {self._color('accent')}",
-                box=box.SIMPLE_HEAVY,
+                box=box.SIMPLE_HEAD,
                 style=self._base_style(),
             )
             table.add_column("Severity", width=10)
@@ -884,12 +889,27 @@ class InfraGuideUI:
             self.console.print(
                 Panel(
                     table,
-                    title=f"[bold {self._color('danger')}]Violations[/bold {self._color('danger')}]",
+                    title=self._title("violations"),
                     border_style=self._color("danger"),
-                    box=box.ROUNDED,
+                    box=self._frame_box(),
                 )
             )
             self.console.print()
+
+    def _frame_box(self):
+        return box.SQUARE
+
+    def _title(self, name: str) -> str:
+        return f"[bold {self._color('brand')}] {name} [/]"
+
+    def _ascii_mark(self) -> Text:
+        art = (
+            "  ┌─┐┌┐┌┌─┐┬─┐┌─┐  ┌─┐┬ ┬┬┌┬┐┌─┐\n"
+            "  │ ││││├┤ ├┬┘├─┤──│ ┬│ ││ ││├┤ \n"
+            "  └─┘┘└┘└  ┴└─┴ ┴  └─┘└─┘┴─┴┘└─┘"
+        )
+        mark = Text(art, style=f"bold {self._color('brand')}")
+        return mark
 
     def _relative_time(self, timestamp: str) -> str:
         """Convert ISO timestamp to a human-readable relative time string."""
@@ -909,12 +929,3 @@ class InfraGuideUI:
             return f"{seconds // 86400}d ago"
         except Exception:
             return timestamp.split("T")[0] if "T" in timestamp else timestamp
-
-    def _logo_width(self) -> int:
-        if self.console.size.width >= 130:
-            return 22
-        if self.console.size.width >= 110:
-            return 18
-        if self.console.size.width >= 90:
-            return 14
-        return 10

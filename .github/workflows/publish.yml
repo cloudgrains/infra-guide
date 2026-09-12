@@ -29,6 +29,9 @@ jobs:
           python -m pip install flake8 black "packaging>=24.1"
           python -m pip install -e ".[dev]"
 
+      - name: Verify package versions match
+        run: python3 scripts/release.py --check
+
       - name: Check formatting (black)
         run: black --check --diff infra_guide/
 
@@ -69,19 +72,7 @@ jobs:
 
       - name: Verify tag matches package version
         if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          python - <<'PY'
-          import os
-          import tomllib
-
-          with open("pyproject.toml", "rb") as handle:
-              version = tomllib.load(handle)["project"]["version"]
-
-          tag = os.environ["GITHUB_REF_NAME"]
-          expected = f"v{version}"
-          if tag != expected:
-              raise SystemExit(f"Tag {tag!r} does not match package version {expected!r}")
-          PY
+        run: python3 scripts/release.py --check --tag "${GITHUB_REF_NAME}"
 
       - name: Clean build artifacts
         run: rm -rf build dist *.egg-info

@@ -9,6 +9,36 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 THEMES: Dict[str, Dict[str, str]] = {
+    "hacker": {
+        "label": "Hacker",
+        "description": "Phosphor green CRT shell. High-contrast ops terminal.",
+        "brand": "bright_green",
+        "accent": "green",
+        "accent_alt": "bright_green",
+        "surface": "green",
+        "surface_alt": "dark_green",
+        "text": "bright_green",
+        "muted": "green",
+        "success": "bright_green",
+        "warning": "bright_yellow",
+        "danger": "bright_red",
+        "info": "green",
+        "chip_bg": "grey11",
+        "web_bg": "#020804",
+        "web_bg_alt": "#031108",
+        "web_surface": "#05180c",
+        "web_surface_alt": "#072411",
+        "web_border": "#00ff41",
+        "web_text": "#b8ffc8",
+        "web_muted": "#3d9a55",
+        "web_brand": "#00ff41",
+        "web_accent": "#39ff14",
+        "web_accent_alt": "#c8ff00",
+        "web_success": "#00ff41",
+        "web_warning": "#ffe600",
+        "web_danger": "#ff2a2a",
+        "web_chip_bg": "#0a2a14",
+    },
     "aurora": {
         "label": "Aurora",
         "description": "Bright cyan and amber accents with a clean ops feel.",
@@ -161,7 +191,7 @@ THEMES: Dict[str, Dict[str, str]] = {
     },
 }
 
-DEFAULT_THEME = "aurora"
+DEFAULT_THEME = "hacker"
 DEFAULT_DATA = {
     "theme": DEFAULT_THEME,
     "favorites": [],

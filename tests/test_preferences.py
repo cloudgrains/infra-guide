@@ -1,6 +1,15 @@
 from infra_guide.preferences import PreferencesStore
 
 
+def test_hacker_is_default_theme():
+    from infra_guide.preferences import DEFAULT_THEME, THEMES
+
+    assert DEFAULT_THEME == "hacker"
+    assert "hacker" in THEMES
+    assert THEMES["hacker"]["brand"] == "bright_green"
+
+
+
 def test_preferences_store_persists_theme_and_history(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
 

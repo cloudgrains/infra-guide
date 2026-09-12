@@ -9,6 +9,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `npm run patch|minor|major` release flow (`scripts/release.py`) keeps pyproject, `__init__.py`, git tags, and PyPI on the same sequential version
+
+### Changed
+- Terminal UI restyled as a CRT ops shell: square frames, ASCII mark, compact status grid, `ig>` prompts, `[+]`/`[-]`/`[*]` status tags
+- New default theme `hacker` (phosphor green). Existing saved themes are unchanged until you run `infra-guide theme --set hacker`
+- Web UI uses a scanline/monospace skin when the `hacker` theme is active
+
 ---
 
 ## [0.9.0] — 2026-07-02

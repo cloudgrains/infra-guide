@@ -169,31 +169,15 @@ After publishing, verify everything works:
 
 ## Updating Version and Re-publishing
 
-When releasing a new version:
+Commit your changes first, then from a clean tree:
 
-1. **Update version in `pyproject.toml`**:
-   ```toml
-   [project]
-   version = "0.2.1"
-   ```
+```bash
+npm run version          # local / tag / PyPI
+npm run patch -- --dry-run
+npm run patch            # or: npm run minor / npm run major
+```
 
-2. **Update `infra_guide/__init__.py`**:
-   ```python
-   __version__ = "0.2.1"
-   ```
-
-3. **Create a git tag**:
-   ```bash
-   git tag v0.2.1
-   git push origin v0.2.1
-   ```
-
-4. **Rebuild and republish**:
-   ```bash
-   rm -rf dist/ build/ *.egg-info/
-   python3 -m build
-   twine upload dist/*
-   ```
+That is the only supported release path. It bumps `pyproject.toml` and `infra_guide/__init__.py` together, tags `vX.Y.Z`, pushes, and lets GitHub Actions publish to PyPI. Do not hand-edit one version file, and do not `twine upload` a different number than the git tag.
 
 ## PyPI Package Page
 

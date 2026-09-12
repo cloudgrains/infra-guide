@@ -146,7 +146,7 @@ def test_web_backend_context_includes_theme_and_state(monkeypatch, tmp_path):
 
     context = backend.get_context()
 
-    assert context["theme_name"] == "aurora"
+    assert context["theme_name"] == "hacker"
     assert context["state"]["resource_count"] == 1
     assert context["runner_commands"][0]["name"] == "init"
 

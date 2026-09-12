@@ -1,0 +1,11 @@
+{
+  "name": "infra-guide",
+  "private": true,
+  "description": "Release helper for the Python package on PyPI. Do not publish this to npm.",
+  "scripts": {
+    "version": "python3 scripts/release.py --show",
+    "patch": "python3 scripts/release.py patch",
+    "minor": "python3 scripts/release.py minor",
+    "major": "python3 scripts/release.py major"
+  }
+}

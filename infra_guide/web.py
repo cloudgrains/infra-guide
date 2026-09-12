@@ -686,6 +686,33 @@ APP_HTML = """<!doctype html>
         linear-gradient(180deg, var(--bg-alt), var(--bg));
     }
 
+    body.terminal {
+      font-family: "IBM Plex Mono", "SFMono-Regular", "Consolas", monospace;
+      background:
+        repeating-linear-gradient(
+          0deg,
+          rgba(0, 255, 65, 0.035) 0px,
+          rgba(0, 255, 65, 0.035) 1px,
+          transparent 1px,
+          transparent 3px
+        ),
+        var(--bg);
+    }
+
+    body.terminal .hero,
+    body.terminal .hero-logo,
+    body.terminal .card,
+    body.terminal .chip,
+    body.terminal .pill,
+    body.terminal button,
+    body.terminal select,
+    body.terminal input,
+    body.terminal textarea {
+      border-radius: 0;
+      box-shadow: none;
+      backdrop-filter: none;
+    }
+
     a {
       color: inherit;
     }
@@ -1165,8 +1192,8 @@ APP_HTML = """<!doctype html>
         <img src="/assets/logo" alt="infra-guide logo">
       </div>
       <div class="hero-copy">
-        <h1>infra-guide web</h1>
-        <p>Local browser command center for Terraform and OpenTofu. Same workspace, same guidance, same command history and favorites, but in a cleaner web UI on localhost.</p>
+        <h1>INFRA-GUIDE // WEB</h1>
+        <p>Local ops shell for Terraform and OpenTofu. Same workspace, same commands, same history — rendered in a terminal-first command center on localhost.</p>
         <div class="chips" id="hero-chips"></div>
         <div class="hero-actions">
           <label style="min-width: 240px;">
@@ -1357,6 +1384,7 @@ APP_HTML = """<!doctype html>
         document.documentElement.style.setProperty(key, value);
       });
       document.getElementById("theme-select").value = themeName;
+      document.body.classList.toggle("terminal", themeName === "hacker");
     }
 
     function renderHero(context) {
