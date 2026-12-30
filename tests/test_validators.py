@@ -106,7 +106,7 @@ def test_check_formatting_warning_when_unformatted(tmp_workspace, monkeypatch):
 
 def test_check_backend_config_detected(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "backend.tf").write_text('backend "s3" {}\n')
+    (tmp_path / "backend.tf").write_text('terraform {\n  backend "s3" {}\n}\n')
     v = PreFlightValidator("tofu")
     result = v._check_backend_config()
     assert result["status"] == "pass"

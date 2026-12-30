@@ -134,7 +134,12 @@ class StateExplorer:
             return
 
         # Extract summary information
-        resources = state_data.get("values", {}).get("root_module", {}).get("resources", [])
+        resources = []
+        modules = [(state_data.get("values") or {}).get("root_module") or {}]
+        while modules:
+            module = modules.pop()
+            resources.extend(module.get("resources") or [])
+            modules.extend(module.get("child_modules") or [])
 
         # Count resources by type
         type_counts = {}

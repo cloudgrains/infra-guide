@@ -104,7 +104,12 @@ class CostEstimator:
                 "impact": "unknown",
             }
 
-        resource_changes = plan_json.get("resource_changes", [])
+        # Plans also list resources that stay the same or are only read.
+        resource_changes = [
+            item
+            for item in plan_json.get("resource_changes") or []
+            if (item.get("change") or {}).get("actions") not in (["no-op"], ["read"])
+        ]
         if not resource_changes:
             return {
                 "status": "info",

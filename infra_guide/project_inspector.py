@@ -4,12 +4,10 @@ Project inspection utilities for dashboards and readiness checks.
 
 from dataclasses import asdict, dataclass
 import os
-import re
 import subprocess
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
-MODULE_BLOCK_PATTERN = re.compile(r'\bmodule\s+"[^"]+"')
-BACKEND_BLOCK_PATTERN = re.compile(r'\bbackend\s+"[^"]+"')
+from infra_guide.hcl import find_blocks, has_remote_backend
 
 
 @dataclass
@@ -51,8 +49,9 @@ class ProjectInspector:
             if filename.endswith(".tfvars") or filename.endswith(".auto.tfvars")
         )
 
-        module_block_count = self._count_pattern_matches(tf_files, MODULE_BLOCK_PATTERN)
-        backend_configured = self._count_pattern_matches(tf_files, BACKEND_BLOCK_PATTERN) > 0
+        contents = self._read_files(tf_files)
+        module_block_count = sum(len(find_blocks(text, "module")) for text in contents)
+        backend_configured = any(has_remote_backend(text) for text in contents)
         initialized = os.path.isdir(".terraform")
         lock_file_present = os.path.exists(".terraform.lock.hcl")
         workspace = self._get_current_workspace()
@@ -87,15 +86,15 @@ class ProjectInspector:
             recommendation=recommendation,
         ).as_dict()
 
-    def _count_pattern_matches(self, tf_files, pattern: re.Pattern) -> int:
-        count = 0
-        for filename in tf_files:
+    def _read_files(self, filenames: List[str]) -> List[str]:
+        contents = []
+        for filename in filenames:
             try:
                 with open(filename, "r", encoding="utf-8", errors="ignore") as handle:
-                    count += len(pattern.findall(handle.read()))
+                    contents.append(handle.read())
             except OSError:
                 continue
-        return count
+        return contents
 
     def _get_current_workspace(self) -> str:
         try:

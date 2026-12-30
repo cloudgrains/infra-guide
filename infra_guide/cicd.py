@@ -2,6 +2,7 @@
 CI/CD mode - non-interactive execution for continuous integration pipelines.
 """
 
+import json
 import sys
 import subprocess
 from typing import Dict, Any, List, Optional
@@ -57,6 +58,8 @@ class CICDRunner:
         # Always use -input=false for non-interactive mode
         if command in ["init", "plan", "apply", "destroy"]:
             cmd.append("-input=false")
+            # Output is captured, so colour codes would only add noise.
+            cmd.append("-no-color")
 
         if extra_args:
             cmd.extend(extra_args)
@@ -109,7 +112,7 @@ class CICDRunner:
                     "name": "Syntax Validation",
                     "passed": False,
                     "message": "Configuration has errors",
-                    "details": validate_result.get("stderr", ""),
+                    "details": self._validation_details(validate_result),
                 }
             )
             results["all_passed"] = False
@@ -142,6 +145,37 @@ class CICDRunner:
             results["all_passed"] = False
 
         return results
+
+    def _validation_details(self, result: Dict[str, Any]) -> str:
+        """Return readable errors from `validate -json`, which reports them on stdout."""
+        try:
+            diagnostics = json.loads(result.get("stdout", ""))["diagnostics"]
+            lines = []
+            for item in diagnostics:
+                if item.get("severity") != "error":
+                    continue
+                location = item.get("range") or {}
+                where = ""
+                if location.get("filename"):
+                    where = f"{location['filename']}:{location['start']['line']}: "
+                lines.append(f"{where}{item.get('summary', '')}\n{item.get('detail', '')}".strip())
+            if lines:
+                return "\n".join(lines)
+        except (AttributeError, KeyError, TypeError, ValueError):
+            pass
+        return self._failure_details(result)
+
+    def _failure_details(self, result: Dict[str, Any]) -> str:
+        """Return the most useful explanation of a failed command."""
+        for key in ("error", "stderr", "stdout"):
+            if (result.get(key) or "").strip():
+                return result[key].strip()
+        return f"Command exited with code {result.get('exit_code')} and no output."
+
+    def _print_details(self, details: str) -> None:
+        """Print command output as it is, without wrapping or markup."""
+        if details.strip():
+            self.console.print(details.strip(), markup=False, highlight=False, soft_wrap=True)
 
     def plan_with_output(self, output_file: str = "tfplan") -> Dict[str, Any]:
         """
@@ -229,6 +263,7 @@ class CICDRunner:
             init_result = self.run_command("init")
             if not init_result["success"]:
                 self.console.print("[red]✗ Init failed[/red]")
+                self._print_details(self._failure_details(init_result))
                 return False
             self.console.print("[green]✓ Init succeeded[/green]\n")
 
@@ -241,6 +276,7 @@ class CICDRunner:
                 for check in validate_result["checks"]:
                     if not check["passed"]:
                         self.console.print(f"  - {check['name']}: {check['message']}")
+                        self._print_details(check.get("details", ""))
                 return False
             self.console.print("[green]✓ Validation succeeded[/green]\n")
 
@@ -249,6 +285,7 @@ class CICDRunner:
         plan_result = self.plan_with_output()
         if not plan_result["success"]:
             self.console.print("[red]✗ Plan failed[/red]")
+            self._print_details(self._failure_details(plan_result))
             return False
 
         has_changes = plan_result.get("has_changes", False)

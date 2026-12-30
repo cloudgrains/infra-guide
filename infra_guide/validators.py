@@ -2,14 +2,22 @@
 Pre-flight validators - comprehensive checks before executing commands.
 """
 
-import subprocess
+import json
 import os
-from typing import Dict, Any
+import subprocess
+from typing import Any, Dict, Set
 from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 from rich.panel import Panel
 from rich import box
+
+from infra_guide.hcl import attribute_names, find_blocks, has_remote_backend
+
+
+def _read(filename: str) -> str:
+    with open(filename, "r", encoding="utf-8", errors="ignore") as handle:
+        return handle.read()
 
 
 class PreFlightValidator:
@@ -182,11 +190,9 @@ class PreFlightValidator:
         try:
             for filename in os.listdir("."):
                 if filename.endswith(".tf"):
-                    with open(filename, "r", encoding="utf-8", errors="ignore") as f:
-                        content = f.read()
-                        if "backend" in content:
-                            has_backend = True
-                            break
+                    if has_remote_backend(_read(filename)):
+                        has_backend = True
+                        break
 
             if has_backend:
                 return {
@@ -239,31 +245,48 @@ class PreFlightValidator:
                 "message": "Skipped - no .tf files found",
             }
 
-        # This is a simplified check
         try:
-            result = subprocess.run(
-                [self.tool_name, "validate"], capture_output=True, text=True, timeout=10
-            )
-
-            if "variable" in result.stderr.lower() and "required" in result.stderr.lower():
-                return {
-                    "name": "Required Variables",
-                    "status": "warning",
-                    "message": "Some required variables may not be set",
-                }
-            else:
-                return {
-                    "name": "Required Variables",
-                    "status": "pass",
-                    "message": "All required variables appear to be set",
-                }
-
-        except Exception:
+            missing = sorted(self._required_variables() - self._provided_variables())
+        except Exception as e:
             return {
                 "name": "Required Variables",
-                "status": "pass",
-                "message": "Variable check skipped",
+                "status": "warning",
+                "message": f"Could not check variables: {str(e)}",
             }
+
+        if missing:
+            return {
+                "name": "Required Variables",
+                "status": "warning",
+                "message": f"Not set: {', '.join(missing)} (use --var, --var-file, or TF_VAR_name)",
+            }
+        return {
+            "name": "Required Variables",
+            "status": "pass",
+            "message": "All required variables are set",
+        }
+
+    def _required_variables(self) -> Set[str]:
+        """Return root module variables that have no default."""
+        return {
+            name
+            for filename in os.listdir(".")
+            if filename.endswith(".tf")
+            for name, body in find_blocks(_read(filename), "variable")
+            if "default" not in attribute_names(body)
+        }
+
+    def _provided_variables(self) -> Set[str]:
+        """Return variables set by the environment or automatically loaded files."""
+        provided = {
+            name.split("TF_VAR_", 1)[1] for name in os.environ if name.startswith("TF_VAR_")
+        }
+        for filename in os.listdir("."):
+            if filename == "terraform.tfvars" or filename.endswith(".auto.tfvars"):
+                provided |= attribute_names(_read(filename))
+            elif filename == "terraform.tfvars.json" or filename.endswith(".auto.tfvars.json"):
+                provided |= set(json.loads(_read(filename)))
+        return provided
 
     def show_validation_report(self, results: Dict[str, Any]):
         """

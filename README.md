@@ -266,6 +266,7 @@ infra-guide/
 │   ├── detector.py          # tool detection (tofu / terraform)
 │   ├── project_inspector.py # workspace metadata
 │   ├── validators.py        # pre-flight checks
+│   ├── hcl.py               # finds blocks and attributes in .tf files
 │   ├── drift_detector.py    # drift detection
 │   ├── state_explorer.py    # state file browser
 │   ├── workspace_manager.py # workspace CRUD

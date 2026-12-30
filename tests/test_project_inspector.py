@@ -62,7 +62,7 @@ def test_inspect_detects_backend(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     _patch_workspace(monkeypatch)
     (tmp_path / ".terraform").mkdir()
-    (tmp_path / "main.tf").write_text('backend "s3" {}\n')
+    (tmp_path / "main.tf").write_text('terraform {\n  backend "s3" {}\n}\n')
     inspector = ProjectInspector("tofu")
     snap = inspector.inspect(include_state=False)
     assert snap["backend_configured"] is True

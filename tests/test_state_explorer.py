@@ -143,3 +143,15 @@ def test_get_state_stats_counts_resources(monkeypatch):
     stats = explorer.get_state_stats()
     assert stats["total_resources"] == 3
     assert stats["resource_types"] == 2  # aws_vpc and aws_subnet
+
+
+def test_overview_counts_resources_in_nested_modules(monkeypatch, capsys):
+    inner = {"resources": [{"type": "aws_vpc"}]}
+    child = {"resources": [{"type": "aws_vpc"}, {"type": "aws_eip"}], "child_modules": [inner]}
+    root = {"resources": [{"type": "aws_vpc"}], "child_modules": [child]}
+    explorer = StateExplorer("tofu")
+    monkeypatch.setattr(explorer, "get_state_data", lambda: {"values": {"root_module": root}})
+    explorer.show_state_overview()
+    out = capsys.readouterr().out
+    assert "Total Resources: 4" in out
+    assert "Resource Types: 2" in out
