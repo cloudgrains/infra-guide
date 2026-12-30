@@ -3,12 +3,14 @@ Local web command center for infra-guide.
 """
 
 import contextlib
+import errno
 import hmac
 import io
 import json
 import os
 import secrets
 import shlex
+import sys
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -504,6 +506,11 @@ class WebCommandCenterBackend:
         }
 
 
+class _Server(ThreadingHTTPServer):
+    # On Windows, address reuse lets two programs listen on the same port.
+    allow_reuse_address = os.name != "nt"
+
+
 class WebCommandCenter:
     """Host the local web application."""
 
@@ -532,7 +539,11 @@ class WebCommandCenter:
     def serve(self) -> int:
         """Start the local server and block until interrupted."""
         handler = self._build_handler()
-        server = ThreadingHTTPServer((self.host, self.port), handler)
+        try:
+            server = _Server((self.host, self.port), handler)
+        except (OSError, OverflowError) as error:
+            print(self._start_error(error), file=sys.stderr)
+            return 1
         actual_port = server.server_address[1]
         open_host = "127.0.0.1" if self.host in ("0.0.0.0", "") else self.host
         # The fragment never leaves the browser, so the token stays out of requests and referrers.
@@ -556,6 +567,16 @@ class WebCommandCenter:
         finally:
             server.server_close()
         return 0
+
+    def _start_error(self, error: Exception) -> str:
+        """Explain why the server could not listen."""
+        if getattr(error, "errno", None) == errno.EADDRINUSE:
+            return (
+                "ERROR: port {0} is already in use, perhaps by another infra-guide web. "
+                "Stop it, or choose another port with --port (0 picks a free one)."
+            ).format(self.port)
+        reason = getattr(error, "strerror", None) or error
+        return "ERROR: could not listen on {0}:{1}: {2}".format(self.host, self.port, reason)
 
     def _build_handler(self):
         backend = self.backend

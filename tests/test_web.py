@@ -1,5 +1,6 @@
 import http.client
 import json
+import socket
 import threading
 from http.server import ThreadingHTTPServer
 
@@ -290,3 +291,21 @@ def test_web_refuses_to_run_hidden_placeholder(monkeypatch, tmp_path):
     assert result["success"] is False
     assert "not saved" in result["error"]
     assert len(backend.services["preferences"].get_history()) == 1
+
+
+def test_serve_explains_port_in_use(capsys):
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1", 0))
+        busy.listen()
+        port = busy.getsockname()[1]
+        app = WebCommandCenter("tofu", "1.0", {}, port=port, theme_name="neon")
+        assert app.serve() == 1
+    captured = capsys.readouterr()
+    assert f"port {port} is already in use" in captured.err
+    assert "token" not in captured.out
+
+
+def test_serve_explains_invalid_port(capsys):
+    app = WebCommandCenter("tofu", "1.0", {}, port=99999, theme_name="neon")
+    assert app.serve() == 1
+    assert "could not listen on 127.0.0.1:99999" in capsys.readouterr().err

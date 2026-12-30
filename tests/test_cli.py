@@ -259,3 +259,29 @@ def test_update_check_is_skipped_when_nobody_would_read_it(run_main, argv, tty):
 
 def test_json_status_is_parseable_when_update_is_available(run_main):
     assert json.loads(run_main(["--json", "status"])[0]) == {"cwd": "."}
+
+
+# ── leaving a prompt ──────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "command, error, code",
+    [
+        ("interactive", EOFError, 0),
+        ("interactive", KeyboardInterrupt, 130),
+        ("doctor", EOFError, 1),
+        ("doctor", KeyboardInterrupt, 130),
+    ],
+)
+def test_leaving_a_prompt_has_no_traceback(monkeypatch, tmp_path, capsys, command, error, code):
+    def stop(*args, **kwargs):
+        raise error
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(cli.ToolDetector, "detect", staticmethod(lambda: "tofu"))
+    monkeypatch.setattr(cli.ToolDetector, "get_version", staticmethod(lambda tool: "1.0"))
+    monkeypatch.setattr(cli, "wants_update_notice", lambda args: False)
+    monkeypatch.setattr(cli, "run_interactive_app", stop)
+    monkeypatch.setattr(cli, "dispatch_command", stop)
+    assert cli.main([command]) == code
+    assert "Traceback" not in capsys.readouterr().err

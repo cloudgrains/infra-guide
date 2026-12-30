@@ -1,221 +1,49 @@
-# PyPI Publishing Guide for infra-guide
+# Publishing infra-guide to PyPI
 
-This document provides step-by-step instructions to publish `infra-guide` to PyPI and make it installable via `pipx`.
+Releases are published by GitHub Actions. You do not need `twine`, a `~/.pypirc` file, or a PyPI token.
 
-## Prerequisites
+## Release a new version
 
-Before you can publish to PyPI, you need:
+1. Merge your changes into `main` and check that CI passes there.
+2. Add your changes under `## [Unreleased]` in `CHANGELOG.md`.
+3. From a clean, up-to-date `main`, preview the release and then run it:
 
-1. **A PyPI account**: Register at [https://pypi.org/account/register/](https://pypi.org/account/register/)
-2. **A Test PyPI account** (optional but recommended): Register at [https://test.pypi.org/account/register/](https://test.pypi.org/account/register/) for testing before publishing to the real PyPI
-3. **Build tools installed**:
    ```bash
-   pip install build twine
+   npm run version               # show the local, tag, and PyPI versions
+   npm run patch -- --dry-run    # preview; changes nothing
+   npm run patch                 # or: npm run minor / npm run major
    ```
 
-## PyPI Configuration
+   Without npm, use `python3 scripts/release.py patch` (or `minor` / `major`).
 
-### 1. Create `~/.pypirc` (Optional but Recommended)
+The script updates the version in `pyproject.toml` and `infra_guide/__init__.py`, dates the changelog entry, commits, tags `vX.Y.Z`, and pushes. The tag starts the [publish workflow](.github/workflows/publish.yml), which runs the checks, builds the package, and uploads it.
 
-Store your PyPI credentials for easier publishing:
+This is the only supported way to release. Do not edit the version by hand, create the tag yourself, or upload with `twine`: the workflow stops if the tag and the package version differ.
 
-```ini
-[distutils]
-index-servers =
-    pypi
-    testpypi
-
-[testpypi]
-repository = https://test.pypi.org/legacy/
-username = __token__
-password = pypi-AgEIcHlwaS5vcmc...  # Your Test PyPI token
-
-[pypi]
-repository = https://upload.pypi.org/legacy/
-username = __token__
-password = pypi-AgEIcHlwaS5vcmc...  # Your PyPI token
-```
-
-**Note**: Generate tokens at:
-- PyPI: https://pypi.org/manage/account/
-- Test PyPI: https://test.pypi.org/manage/account/
-
-## Publishing Steps
-
-### Step 1: Verify Package Structure
+## Check the release
 
 ```bash
-cd infra-guide-doctor
-
-# Verify all necessary files exist
-ls -la | grep -E "(pyproject.toml|README.md|LICENSE|MANIFEST.in|setup.py)"
-
-# Check that the package structure is correct
-ls -la infra_guide/
-ls -la infra_guide/guides/
+gh run list --workflow publish.yml --limit 1
+pipx run --no-cache --spec "infra-guide==X.Y.Z" infra-guide --version
 ```
 
-✅ **Expected**: All files present, CLI entry point configured in `pyproject.toml`
+PyPI's "latest version" can lag for a few minutes, so ask for the exact version at first.
 
-### Step 2: Clean Build Artifacts (if rebuilding)
+## Build locally
+
+To inspect the package without publishing it:
 
 ```bash
-rm -rf build/
-rm -rf dist/
-rm -rf infra_guide.egg-info/
-rm -rf *.egg-info/
+pipx run build
+pipx run twine check dist/*
 ```
 
-### Step 3: Build the Distribution
+## How publishing is authorized
 
-```bash
-python3 -m build
-```
+The workflow uses [Trusted Publishing](https://docs.pypi.org/trusted-publishers/): PyPI accepts uploads from this repository's `publish.yml` running in the `infra-guide` environment. If you rename the repository, the workflow file, or the environment, update the publisher in the project's PyPI settings too.
 
-✅ **Expected Output**:
-```
-* Creating isolated environment: venv+pip...
-* Installing packages in isolated environment:
-  - setuptools>=61.0
-  - wheel
-* Getting build dependencies for sdist...
-Successfully built infra_guide-0.2.0.tar.gz and infra_guide-0.2.0-py3-none-any.whl
-```
+## If something goes wrong
 
-Check the generated files:
-```bash
-ls -lh dist/
-```
-
-### Step 4: Verify Distribution Contents
-
-```bash
-# Check wheel contents
-unzip -l dist/infra_guide-0.2.0-py3-none-any.whl | head -30
-
-# Check source distribution contents
-tar -tzf dist/infra_guide-0.2.0.tar.gz | head -30
-
-# Verify entry point
-unzip -q -p dist/infra_guide-0.2.0-py3-none-any.whl infra_guide-0.2.0.dist-info/entry_points.txt
-```
-
-✅ **Expected**: Should include `[console_scripts]` with `infra-guide = infra_guide.cli:main`
-
-### Step 5: Test on Test PyPI (Recommended)
-
-```bash
-# Upload to Test PyPI
-twine upload --repository testpypi dist/*
-
-# Create a fresh test environment
-python3 -m venv test_venv
-source test_venv/bin/activate
-
-# Install from Test PyPI to verify
-pip install -i https://test.pypi.org/simple/ infra-guide
-
-# Verify the command works
-infra-guide
-
-# Deactivate test environment
-deactivate
-rm -rf test_venv
-```
-
-### Step 6: Publish to PyPI
-
-Once you've verified everything works on Test PyPI:
-
-```bash
-# Upload to production PyPI
-twine upload dist/*
-
-# Verify upload was successful
-python3 -m venv prod_test
-source prod_test/bin/activate
-pip install infra-guide
-infra-guide
-deactivate
-rm -rf prod_test
-```
-
-### Step 7: Test pipx Installation
-
-Now that it's on PyPI, test the recommended installation method:
-
-```bash
-# If you have pipx installed
-pipx install infra-guide
-
-# Verify it works
-infra-guide
-
-# List installed packages
-pipx list
-```
-
-## Verification Checklist
-
-After publishing, verify everything works:
-
-- ✅ Package appears on PyPI: https://pypi.org/project/infra-guide/
-- ✅ `pip install infra-guide` works
-- ✅ `pipx install infra-guide` works
-- ✅ `infra-guide` command is available
-- ✅ README displays correctly
-- ✅ All classifiers are correct
-- ✅ Dependencies are resolved automatically
-
-## Updating Version and Re-publishing
-
-Commit your changes first, then from a clean tree:
-
-```bash
-npm run version          # local / tag / PyPI
-npm run patch -- --dry-run
-npm run patch            # or: npm run minor / npm run major
-```
-
-That is the only supported release path. It bumps `pyproject.toml` and `infra_guide/__init__.py` together, tags `vX.Y.Z`, pushes, and lets GitHub Actions publish to PyPI. Do not hand-edit one version file, and do not `twine upload` a different number than the git tag.
-
-## PyPI Package Page
-
-Once published, your package will be available at:
-- **Main**: https://pypi.org/project/infra-guide/
-- **Test (during development)**: https://test.pypi.org/project/infra-guide/
-
-## Troubleshooting
-
-### Build Errors
-
-**Error**: `ValueError: invalid pyproject.toml config`
-- **Solution**: Ensure `pyproject.toml` follows the PEP 621 standard. Remove invalid properties like `readme-content-type`.
-
-**Error**: `ModuleNotFoundError` during build
-- **Solution**: Ensure all imports in `__init__.py` reference modules that exist.
-
-### Upload Errors
-
-**Error**: `401 Unauthorized`
-- **Solution**: Check your token in `~/.pypirc` or re-authenticate with `twine login`
-
-**Error**: `400 Bad Request - Invalid value for description`
-- **Solution**: Verify README.md is valid Markdown and renders correctly
-
-### Installation Issues
-
-**Error**: `infra-guide: command not found`
-- **Solution**: Ensure the entry point is correctly defined in `pyproject.toml`:
-  ```toml
-  [project.scripts]
-  infra-guide = "infra_guide.cli:main"
-  ```
-
-## Additional Resources
-
-- [Python Packaging Guide](https://packaging.python.org/)
-- [PyPI Help](https://pypi.org/help/)
-- [Twine Documentation](https://twine.readthedocs.io/)
-- [PEP 621 - Project Metadata](https://peps.python.org/pep-0621/)
-- [PEP 427 - Wheel Binary Package Format](https://peps.python.org/pep-0427/)
+- **The workflow failed before uploading:** fix the problem on `main` and release the next patch version.
+- **PyPI rejects the upload because the file already exists:** a version can only be uploaded once. Release the next one.
+- **A bad version was published:** yank it in the project's PyPI settings, then release a fix. Yanked versions stay available to anyone who pins them.

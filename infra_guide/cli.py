@@ -447,6 +447,18 @@ def wants_update_notice(args: argparse.Namespace) -> bool:
 
 def main(argv: Optional[List[str]] = None) -> int:
     """Main entry point for the infra-guide CLI."""
+    try:
+        return _run(argv)
+    except KeyboardInterrupt:
+        print("\nInterrupted.", file=sys.stderr)
+        return 130
+    except EOFError:
+        print("\nERROR: input ended before the prompt was answered.", file=sys.stderr)
+        return 1
+
+
+def _run(argv: Optional[List[str]] = None) -> int:
+    """Parse arguments and run the requested command."""
     parser = build_parser()
     args = parser.parse_args(argv)
 
@@ -496,7 +508,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.command is None and not sys.stdin.isatty():
             parser.print_help()
             return 2
-        return run_interactive_app(ui, services)
+        try:
+            return run_interactive_app(ui, services)
+        except EOFError:
+            # Ctrl+D leaves the command center, as it does a shell.
+            print()
+            return 0
 
     exit_code = dispatch_command(args, ui, services)
 
@@ -724,7 +741,7 @@ def run_interactive_app(ui: InfraGuideUI, services: Dict[str, Any]) -> int:
             ui.show_info(
                 "Launching the local web UI on an available localhost port. Press Ctrl+C there to return."
             )
-            run_web_launcher(
+            exit_code = run_web_launcher(
                 tool_name=ui.tool_name,
                 tool_version=ui.tool_version,
                 services=services,
@@ -733,6 +750,8 @@ def run_interactive_app(ui: InfraGuideUI, services: Dict[str, Any]) -> int:
                 port=0,
                 open_browser=True,
             )
+            if exit_code != 0:
+                ui.wait_for_enter()
         elif choice == "15":
             handle_output_menu(ui, services["runner"], services["inspector"])
         elif choice == "16":

@@ -9,6 +9,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- Ctrl+D and Ctrl+C at a prompt exit cleanly instead of showing a Python traceback
+- `infra-guide web` explains when its port is in use or cannot be opened, instead of showing a traceback
+- `infra-guide web` on Windows no longer shares a port that another program is using
+
 ---
 
 ## [0.9.9] — 2026-12-30
