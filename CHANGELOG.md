@@ -9,11 +9,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Fixed
-- `doctor` on Windows no longer reports variables set with `TF_VAR_name` as missing
-
 ---
 
+## [0.9.8] — 2026-12-30
+
+### Fixed
+- `doctor` on Windows no longer reports variables set with `TF_VAR_name` as missing
+---
 ## [0.9.7] — 2026-12-30
 
 ### Fixed
