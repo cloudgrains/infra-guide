@@ -1,7 +1,10 @@
+import json
+import sys
 from argparse import Namespace
 
 import pytest
 
+from infra_guide import cli
 from infra_guide.cli import (
     build_command_args,
     build_fmt_args,
@@ -197,3 +200,62 @@ def test_policy_parser_plan_file():
     parser = build_parser()
     args = parser.parse_args(["policy", "--plan-file", "plan.json"])
     assert args.policy_plan_file == "plan.json"
+
+
+# ── update notice ─────────────────────────────────────────────────────────────
+
+
+@pytest.fixture()
+def run_main(monkeypatch, tmp_path, capsys):
+    """Run main() with an update available; return (stdout, stderr, checks started)."""
+    started = []
+
+    class _Checker:
+        def __init__(self, version):
+            pass
+
+        def start(self):
+            started.append(True)
+
+        def get_notification(self):
+            return "UPDATE AVAILABLE"
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(cli, "UpdateChecker", _Checker)
+    monkeypatch.setattr(cli.ToolDetector, "detect", staticmethod(lambda: "tofu"))
+    monkeypatch.setattr(cli.ToolDetector, "get_version", staticmethod(lambda tool: "v1"))
+    monkeypatch.setattr(cli.ProjectInspector, "inspect", lambda self, **kw: {"cwd": "."})
+
+    def _run(argv, tty=True):
+        monkeypatch.setattr(sys.stderr, "isatty", lambda: tty, raising=False)
+        assert cli.main(argv) == 0
+        out, err = capsys.readouterr()
+        return out, err, len(started)
+
+    return _run
+
+
+def test_update_notice_goes_to_stderr_only(run_main):
+    out, err, started = run_main(["status"])
+    assert started == 1
+    assert "UPDATE AVAILABLE" in err
+    assert "UPDATE AVAILABLE" not in out
+
+
+@pytest.mark.parametrize(
+    "argv, tty",
+    [
+        (["--no-color", "status"], True),
+        (["--json", "status"], True),
+        (["completion", "bash"], True),
+        (["status"], False),
+    ],
+)
+def test_update_check_is_skipped_when_nobody_would_read_it(run_main, argv, tty):
+    out, err, started = run_main(argv, tty)
+    assert started == 0
+    assert "UPDATE AVAILABLE" not in out + err
+
+
+def test_json_status_is_parseable_when_update_is_available(run_main):
+    assert json.loads(run_main(["--json", "status"])[0]) == {"cwd": "."}

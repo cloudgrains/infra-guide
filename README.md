@@ -23,7 +23,7 @@ A product-grade CLI and interactive command center for Terraform and OpenTofu. B
 - **Web command center** — launch a local browser UI (`infra-guide web`) powered by the same backend as the TUI
 - **Themes** — `hacker` (default CRT/phosphor shell), `aurora`, `sunset`, `forest`, `mono`, `neon` — persisted across sessions
 - **Shell completion** — one-line setup for bash, zsh, and fish
-- **Update notifications** — background PyPI check after each command, cached for 24 h
+- **Update notifications** — background PyPI check, cached for 24 h and shown on stderr so it never mixes with command output
 - **Cost insight** — analyzes saved plan JSON for AWS cost-impact hints before `apply`
 - **Command history and favorites** — rerun support inside the TUI
 - **Local-only** — no telemetry, no credential handling, no cloud calls beyond what your IaC tool makes
@@ -194,7 +194,7 @@ infra-guide apply --plan-file tfplan --yes  # 5. apply
 
 - No telemetry
 - No credential handling inside infra-guide
-- Network calls: only the background PyPI version check (cached 24 h, skipped on `--no-color`)
+- Network calls: only the background PyPI version check (cached 24 h; skipped with `--no-color` or `--json`, for `completion`, and when stderr is not a terminal)
 - Open source and auditable
 
 ## Development

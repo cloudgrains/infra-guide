@@ -7,6 +7,7 @@ import os
 import sys
 from typing import Any, Dict, List, Optional
 
+from rich.console import Console
 from rich.prompt import Confirm, Prompt
 
 from infra_guide import __version__
@@ -435,6 +436,13 @@ def add_passthrough_args(parser: argparse.ArgumentParser):
     )
 
 
+def wants_update_notice(args: argparse.Namespace) -> bool:
+    """Return True when a person is likely to read an update notice."""
+    if args.no_color or args.json or args.command == "completion":
+        return False
+    return sys.stderr.isatty()
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """Main entry point for the infra-guide CLI."""
     parser = build_parser()
@@ -452,8 +460,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         args.theme or getattr(args, "set_theme_name", None) or preferences.get_theme_name()
     )
 
-    update_checker = UpdateChecker(__version__)
-    update_checker.start()
+    update_checker = UpdateChecker(__version__) if wants_update_notice(args) else None
+    if update_checker:
+        update_checker.start()
 
     tool = args.tool or ToolDetector.detect()
     if tool is None:
@@ -485,9 +494,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     exit_code = dispatch_command(args, ui, services)
 
-    notification = update_checker.get_notification()
-    if notification and not args.no_color:
-        ui.console.print(notification)
+    notification = update_checker.get_notification() if update_checker else None
+    if notification:
+        # Keep stdout clean for pipes and `eval`.
+        Console(stderr=True, highlight=False).print(notification)
 
     return exit_code
 

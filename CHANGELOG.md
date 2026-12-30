@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- The update notice goes to stderr instead of stdout, so it no longer corrupts `--json` output or `eval "$(infra-guide completion bash)"`
+- The update check, including its network call, is skipped with `--no-color` or `--json`, for `completion`, and when stderr is not a terminal
+
 ---
 
 ## [0.9.2] — 2026-12-30
