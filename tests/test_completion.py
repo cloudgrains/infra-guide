@@ -81,11 +81,13 @@ def test_fish_script_does_not_replace_builtin_helpers():
 
 @pytest.mark.parametrize("shell", ["bash", "zsh", "fish"])
 def test_scripts_have_valid_syntax(shell, tmp_path):
-    if shutil.which(shell) is None:
+    # Run the resolved path: on Windows a bare "bash" can start the WSL launcher.
+    executable = shutil.which(shell)
+    if executable is None:
         pytest.skip(f"{shell} is not installed")
     path = tmp_path / "script"
-    path.write_text(get_completion_script(shell))
-    result = subprocess.run([shell, "-n", str(path)], capture_output=True, text=True)
+    path.write_bytes(get_completion_script(shell).encode("utf-8"))
+    result = subprocess.run([executable, "-n", str(path)], capture_output=True, text=True)
     assert (result.returncode, result.stderr) == (0, "")
 
 

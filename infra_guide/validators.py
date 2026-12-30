@@ -246,7 +246,13 @@ class PreFlightValidator:
             }
 
         try:
-            missing = sorted(self._required_variables() - self._provided_variables())
+            # Look names up in os.environ rather than listing it: Windows ignores
+            # case, and Python lists the names there in upper case.
+            missing = sorted(
+                name
+                for name in self._required_variables() - self._variables_from_files()
+                if f"TF_VAR_{name}" not in os.environ
+            )
         except Exception as e:
             return {
                 "name": "Required Variables",
@@ -276,11 +282,9 @@ class PreFlightValidator:
             if "default" not in attribute_names(body)
         }
 
-    def _provided_variables(self) -> Set[str]:
-        """Return variables set by the environment or automatically loaded files."""
-        provided = {
-            name.split("TF_VAR_", 1)[1] for name in os.environ if name.startswith("TF_VAR_")
-        }
+    def _variables_from_files(self) -> Set[str]:
+        """Return variables set by automatically loaded files."""
+        provided: Set[str] = set()
         for filename in os.listdir("."):
             if filename == "terraform.tfvars" or filename.endswith(".auto.tfvars"):
                 provided |= attribute_names(_read(filename))
