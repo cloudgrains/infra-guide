@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+---
+
+## [0.9.7] — 2026-12-30
+
 ### Fixed
 - zsh completion now registers when loaded with `eval`; it previously failed with an error and never worked
 - fish completion no longer replaces fish's own `__fish_use_subcommand` helper, which other commands' completions rely on, and it works after global options such as `--theme neon`
@@ -17,9 +21,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - zsh and fish completion are generated from the CLI definition, so they cover every command and option
-
 ---
-
 ## [0.9.6] — 2026-12-30
 
 ### Fixed
