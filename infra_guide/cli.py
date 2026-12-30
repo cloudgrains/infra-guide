@@ -8,6 +8,7 @@ import sys
 from typing import Any, Dict, List, Optional
 
 from rich.console import Console
+from rich.markup import escape
 from rich.prompt import Confirm, Prompt
 
 from infra_guide import __version__
@@ -21,6 +22,7 @@ from infra_guide.guides import apply, destroy, init, plan
 from infra_guide.policy_checker import PolicyChecker
 from infra_guide.preferences import THEMES, PreferencesStore
 from infra_guide.project_inspector import ProjectInspector
+from infra_guide.redaction import fill_hidden_values, has_hidden_values, redact_args
 from infra_guide.runner import CommandRunner
 from infra_guide.state_explorer import StateExplorer
 from infra_guide.ui import InfraGuideUI
@@ -831,13 +833,20 @@ def execute_direct_command(
     require_confirmation: bool = False,
     auto_confirm: bool = False,
     detailed_exitcode: bool = False,
+    hide_values: bool = False,
 ) -> int:
     """Execute a direct command with a product-style summary and exit code handling."""
+    if has_hidden_values(command_args):
+        ui.show_error("Replace each <hidden> placeholder with its real value first.")
+        return 2
+
     snapshot = inspector.inspect(include_state=False)
     ui.show_banner(snapshot=snapshot, title=command_name)
     ui.show_project_status(snapshot, title="Workspace Snapshot")
 
-    preview = runner.format_command(command_name, command_args)
+    preview = runner.format_command(
+        command_name, redact_args(command_args) if hide_values else command_args
+    )
     risk_level = RISK_BY_COMMAND.get(command_name, "low")
     ui.show_command_preview(
         preview,
@@ -1143,6 +1152,38 @@ def handle_cicd_menu(ui: InfraGuideUI, cicd_runner: CICDRunner, inspector: Proje
     ui.wait_for_enter()
 
 
+def rerun_saved_entry(
+    entry: Dict[str, Any],
+    ui: InfraGuideUI,
+    runner: CommandRunner,
+    inspector: ProjectInspector,
+    preferences: PreferencesStore,
+    cost_estimator: CostEstimator,
+) -> int:
+    """Run a saved command, asking for any values that were not saved."""
+    command_name = entry["command_name"]
+    saved_args = list(entry.get("args", []))
+    needs_values = has_hidden_values(saved_args)
+    if needs_values:
+        ui.show_info("Variable values are not saved, so enter them again.")
+    command_args = fill_hidden_values(
+        saved_args,
+        lambda name: Prompt.ask(f"[cyan]{escape(name)}[/cyan]", password=True, default=""),
+    )
+    return execute_direct_command(
+        command_name=command_name,
+        command_args=command_args,
+        ui=ui,
+        runner=runner,
+        inspector=inspector,
+        preferences=preferences,
+        cost_estimator=cost_estimator,
+        require_confirmation=command_name in ("apply", "destroy"),
+        detailed_exitcode=_uses_detailed_exitcode(command_name, command_args),
+        hide_values=needs_values,
+    )
+
+
 def handle_history_menu(
     ui: InfraGuideUI,
     preferences: PreferencesStore,
@@ -1173,19 +1214,7 @@ def handle_history_menu(
             history_entries = preferences.get_history(limit=10)
             entry = _select_saved_entry(history_entries, "recent command")
             if entry:
-                execute_direct_command(
-                    command_name=entry["command_name"],
-                    command_args=list(entry.get("args", [])),
-                    ui=ui,
-                    runner=runner,
-                    inspector=inspector,
-                    preferences=preferences,
-                    cost_estimator=cost_estimator,
-                    require_confirmation=entry["command_name"] in ("apply", "destroy"),
-                    detailed_exitcode=_uses_detailed_exitcode(
-                        entry["command_name"], list(entry.get("args", []))
-                    ),
-                )
+                rerun_saved_entry(entry, ui, runner, inspector, preferences, cost_estimator)
                 ui.wait_for_enter()
         elif choice == "2":
             history_entries = preferences.get_history(limit=10)
@@ -1205,19 +1234,7 @@ def handle_history_menu(
             favorites = preferences.get_favorites()
             entry = _select_saved_entry(favorites, "favorite")
             if entry:
-                execute_direct_command(
-                    command_name=entry["command_name"],
-                    command_args=list(entry.get("args", [])),
-                    ui=ui,
-                    runner=runner,
-                    inspector=inspector,
-                    preferences=preferences,
-                    cost_estimator=cost_estimator,
-                    require_confirmation=entry["command_name"] in ("apply", "destroy"),
-                    detailed_exitcode=_uses_detailed_exitcode(
-                        entry["command_name"], list(entry.get("args", []))
-                    ),
-                )
+                rerun_saved_entry(entry, ui, runner, inspector, preferences, cost_estimator)
                 ui.wait_for_enter()
         elif choice == "4":
             favorites = preferences.get_favorites()

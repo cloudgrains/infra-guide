@@ -9,6 +9,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- Values passed with `--var`, or as `--backend-config` key/value pairs, are no longer saved in command history and favorites. Existing entries are cleaned the next time infra-guide runs
+- The preferences file is readable only by its owner
+
+### Changed
+- Rerunning a saved command that used such values asks for them again
+
 ---
 
 ## [0.9.3] — 2026-12-30

@@ -277,3 +277,16 @@ def test_page_loads_without_token_and_does_not_leak_it(start_server):
 def test_non_object_json_body_is_rejected(start_server):
     app, send, _ = start_server()
     assert send("POST", "/api/run", ["destroy"], token=app.token)[0] == 400
+
+
+def test_web_refuses_to_run_hidden_placeholder(monkeypatch, tmp_path):
+    backend = build_backend(monkeypatch, tmp_path)
+    assert backend.run_command("plan", "--var pw=hunter2")["success"] is True
+    saved = backend.get_context()["history"][0]
+    assert "hunter2" not in json.dumps(saved)
+
+    result = backend.run_command("plan", saved["raw_args"])
+
+    assert result["success"] is False
+    assert "not saved" in result["error"]
+    assert len(backend.services["preferences"].get_history()) == 1

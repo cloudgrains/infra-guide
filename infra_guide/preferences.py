@@ -5,8 +5,11 @@ Persistent user preferences for infra-guide.
 from datetime import datetime
 import json
 import os
+import shlex
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from infra_guide.redaction import redact_args
 
 THEMES: Dict[str, Dict[str, str]] = {
     "hacker": {
@@ -293,13 +296,14 @@ class PreferencesStore:
                 return False
 
         favorites.append(
-            {
-                "key": key,
-                "command_name": command_name,
-                "args": list(args),
-                "label": label,
-                "created_at": self._timestamp(),
-            }
+            self._sanitize_entry(
+                {
+                    "command_name": command_name,
+                    "args": list(args),
+                    "label": label,
+                    "created_at": self._timestamp(),
+                }
+            )
         )
         self._data["favorites"] = favorites
         self._save()
@@ -326,15 +330,16 @@ class PreferencesStore:
         """Append a command execution to history."""
         history = list(self._data.get("history", []))
         history.append(
-            {
-                "key": self._make_key(command_name, args),
-                "command_name": command_name,
-                "args": list(args),
-                "label": label,
-                "cwd": cwd,
-                "exit_code": exit_code,
-                "timestamp": self._timestamp(),
-            }
+            self._sanitize_entry(
+                {
+                    "command_name": command_name,
+                    "args": list(args),
+                    "label": label,
+                    "cwd": cwd,
+                    "exit_code": exit_code,
+                    "timestamp": self._timestamp(),
+                }
+            )
         )
         self._data["history"] = history[-MAX_HISTORY:]
         self._save()
@@ -368,15 +373,46 @@ class PreferencesStore:
         if not isinstance(data.get("history"), list):
             data["history"] = []
 
+        # Older versions saved variable values, so remove them from the file too.
+        cleaned = {
+            name: [self._sanitize_entry(entry) for entry in data[name] if isinstance(entry, dict)]
+            for name in ("favorites", "history")
+        }
+        if any(cleaned[name] != data[name] for name in cleaned):
+            data.update(cleaned)
+            try:
+                self._write(data)
+            except OSError:
+                pass
+
         return data
 
     def _save(self) -> None:
+        self._write(self._data)
+
+    def _write(self, data: Dict[str, Any]) -> None:
+        """Write preferences to a file only the current user can read."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.path, "w", encoding="utf-8") as handle:
-            json.dump(self._data, handle, indent=2)
+        descriptor = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with open(descriptor, "w", encoding="utf-8") as handle:
+            # The mode above only applies to new files.
+            os.chmod(self.path, 0o600)
+            json.dump(data, handle, indent=2)
+
+    def _sanitize_entry(self, entry: Dict[str, Any]) -> Dict[str, Any]:
+        """Return a saved command without variable values in any of its fields."""
+        command_name = str(entry.get("command_name", ""))
+        original = [str(arg) for arg in entry.get("args") or []]
+        args = redact_args(original)
+        clean = {**entry, "key": self._make_key(command_name, args), "args": args}
+        if args != original:
+            tool = str(entry.get("label", "")).split(" ")[0]
+            parts = [tool, command_name] + args
+            clean["label"] = " ".join(shlex.quote(part) for part in parts if part)
+        return clean
 
     def _make_key(self, command_name: str, args: List[str]) -> str:
-        return "|".join([command_name] + list(args))
+        return "|".join([command_name] + redact_args(args))
 
     def _timestamp(self) -> str:
         return datetime.now().astimezone().isoformat(timespec="seconds")

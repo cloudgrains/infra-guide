@@ -194,6 +194,7 @@ infra-guide apply --plan-file tfplan --yes  # 5. apply
 
 - No telemetry
 - No credential handling inside infra-guide
+- Command history and favorites hide every `--var` value and `--backend-config` key/value pair; rerunning a saved command asks for them again
 - Network calls: only the background PyPI version check (cached 24 h; skipped with `--no-color` or `--json`, for `completion`, and when stderr is not a terminal)
 - Open source and auditable
 
@@ -273,6 +274,7 @@ infra-guide/
 │   ├── completion.py        # shell completion scripts
 │   ├── update_checker.py    # background PyPI version check
 │   ├── preferences.py       # theme and history persistence
+│   ├── redaction.py         # hides variable values in saved commands
 │   ├── web.py               # browser command center
 │   └── guides/              # command guide modules
 ├── scripts/

@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, urlparse, urlsplit
 from infra_guide import __version__
 from infra_guide.guides import apply, destroy, init, plan
 from infra_guide.preferences import THEMES, get_web_theme_palette
+from infra_guide.redaction import has_hidden_values
 
 GUIDE_MODULES = {
     "init": init,
@@ -242,6 +243,15 @@ class WebCommandCenterBackend:
         ok, args, error = self._split_args(raw_args)
         if not ok:
             return self._error_result(command_name, raw_args, error, exit_code=2)
+
+        if has_hidden_values(args):
+            return self._error_result(
+                command_name,
+                raw_args,
+                "Variable values are not saved. "
+                "Replace each <hidden> placeholder with its real value first.",
+                exit_code=2,
+            )
 
         if command_name in RUNNER_COMMAND_NAMES:
             normalized_ok, normalized_args, normalize_error = self._normalize_runner_args(
