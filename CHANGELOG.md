@@ -9,15 +9,17 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+---
+
+## [0.9.6] — 2026-12-30
+
 ### Fixed
 - `doctor` and `validate` name required variables that are not set, instead of always reporting them as set
 - Backends and modules mentioned only in comments or strings are no longer counted, and `cloud` blocks count as a backend
 - `cicd` prints the reason when init, validation, or plan fails
 - `state` overview counts resources inside modules
 - The cost preview no longer warns about AWS costs when a plan changes nothing
-
 ---
-
 ## [0.9.5] — 2026-12-30
 
 ### Fixed
