@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+---
+
+## [0.9.2] — 2026-12-30
+
 ### Security
 - `infra-guide web` now requires a per-run access token on every API call and rejects cross-origin requests and unexpected Host headers. Previously any website open in your browser could run commands, including `destroy`
 
@@ -20,9 +24,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - `require-encryption` covers only storage resources, and `require-tags` only resources that support tags
-
 ---
-
 ## [0.9.1] — 2026-09-12
 
 ### Added
