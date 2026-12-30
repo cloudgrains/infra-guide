@@ -19,10 +19,10 @@
 </p>
 
 <p align="center">
-  <a href="#installation">Install</a> &nbsp;|&nbsp;
-  <a href="#features">Features</a> &nbsp;|&nbsp;
-  <a href="#commands">Commands</a> &nbsp;|&nbsp;
-  <a href="#usage-examples">Examples</a> &nbsp;|&nbsp;
+  <a href="#installation">Install</a> &nbsp;&nbsp;
+  <a href="#features">Features</a> &nbsp;&nbsp;
+  <a href="#commands">Commands</a> &nbsp;&nbsp;
+  <a href="#usage-examples">Examples</a> &nbsp;&nbsp;
   <a href="#security-and-privacy">Security</a>
 </p>
 
@@ -43,11 +43,11 @@ Or use `pip install infra-guide`. You need Python 3.8 or newer, and `tofu` or `t
 Run it inside a Terraform or OpenTofu project:
 
 ```bash
-infra-guide                                     # open the interactive command center
-infra-guide doctor                              # check the workspace
-infra-guide plan --out tfplan                   # preview and save changes
-infra-guide policy --plan-file tfplan           # look for security problems
-infra-guide apply --plan-file tfplan --yes      # apply exactly what you reviewed
+infra-guide                                  # open the command center
+infra-guide doctor                           # check the workspace
+infra-guide plan --out tfplan                # preview and save changes
+infra-guide policy --plan-file tfplan        # look for security problems
+infra-guide apply --plan-file tfplan --yes   # apply exactly what you reviewed
 ```
 
 ## Features
@@ -105,15 +105,15 @@ infra-guide apply --plan-file tfplan --yes      # apply exactly what you reviewe
 
 ## See it in action
 
-### <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/layout-dashboard.svg" width="22" height="22" alt=""> Command center
+### <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/layout-dashboard.svg" width="22" height="22" align="absmiddle" alt=""> Command center
 
-Run `infra-guide` with no arguments. Every command shows its risk level before you pick it.
+Run `infra-guide` with no arguments. Every command shows its risk level before you pick it. Shown here in the `aurora` theme.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/command-center.webp" alt="The infra-guide command center showing workspace status and a menu of 16 commands with risk levels" width="760">
+  <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/command-center.webp" alt="The infra-guide command center in the aurora theme, showing workspace status and a menu of 16 commands with risk levels" width="760">
 </p>
 
-### <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/palette.svg" width="22" height="22" alt=""> Themes
+### <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/palette.svg" width="22" height="22" align="absmiddle" alt=""> Themes
 
 Choose from `hacker` (the default), `aurora`, `sunset`, `forest`, `neon`, and `mono`.
 
@@ -126,21 +126,21 @@ infra-guide theme --list
 infra-guide theme --set neon
 ```
 
-### <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/globe.svg" width="22" height="22" alt=""> Web command center
+### <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/globe.svg" width="22" height="22" align="absmiddle" alt=""> Web command center
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/web.webp" alt="The infra-guide web command center in a browser, with a workspace snapshot, quick actions, and recent commands" width="860">
 </p>
 
 ```bash
-infra-guide web               # opens http://127.0.0.1:8765 with a per-run access token
+infra-guide web               # opens your browser with a one-run token
 infra-guide web --port 9000
 infra-guide web --no-browser  # server only; open the printed URL yourself
 ```
 
 Each run prints a URL containing a new access token, and the API rejects requests without it. Keep that URL private: anyone who has it can run commands in your workspace. Traffic is plain HTTP, so avoid `--host 0.0.0.0` on networks you do not trust.
 
-### <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/list-tree.svg" width="22" height="22" alt=""> State explorer
+### <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/list-tree.svg" width="22" height="22" align="absmiddle" alt=""> State explorer
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/state-tree.webp" alt="infra-guide state --tree listing six resources, including resources inside a module" width="700">
