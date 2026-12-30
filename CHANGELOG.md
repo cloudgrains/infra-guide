@@ -15,6 +15,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 - `policy` no longer reports "all passed" when nothing was checked. Without `--plan-file` it checks the resources in the current state
 - `policy` now checks replaced resources, null tags, S3 versioning blocks, `aws_s3_bucket_acl`, standalone security group rules, IPv6, and rules with several CIDRs
+- `require-versioning` recognises versioning set in a separate `aws_s3_bucket_versioning` resource
 - `policy` exits 1 when the plan or state cannot be read or evaluated
 
 ### Changed

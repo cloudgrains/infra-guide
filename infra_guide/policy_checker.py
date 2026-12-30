@@ -3,7 +3,8 @@ Policy-as-code checker - validates infrastructure against defined policies.
 """
 
 import json
-from typing import Dict, List, Any
+import re
+from typing import Any, Dict, List, Set
 from rich.console import Console
 from rich.table import Table
 from rich.panel import Panel
@@ -21,6 +22,7 @@ ENCRYPTION_ATTRIBUTES = {
     "aws_redshift_cluster": "encrypted",
 }
 REQUIRED_TAGS = ("Environment", "Owner")
+INSTANCE_KEY_RE = re.compile(r'\[(?:\d+|"(?:[^"\\]|\\.)*")\]')
 
 
 def _blocks(value: Any) -> List[Dict[str, Any]]:
@@ -73,6 +75,70 @@ def _has_versioning(resource_type: str, values: Dict[str, Any]) -> bool:
         blocks = _blocks(values.get("versioning_configuration"))
         return any(block.get("status") == "Enabled" for block in blocks)
     return any(_is_true(block.get("enabled")) for block in _blocks(values.get("versioning")))
+
+
+def _versioning_references(data: Dict[str, Any]) -> Dict[str, List[str]]:
+    """Map each aws_s3_bucket_versioning config address to what its bucket refers to."""
+    found = {}
+    modules = [("", (data.get("configuration") or {}).get("root_module") or {})]
+    while modules:
+        prefix, module = modules.pop()
+        for name, call in (module.get("module_calls") or {}).items():
+            modules.append((f"{prefix}module.{name}.", call.get("module") or {}))
+        for item in module.get("resources") or []:
+            if item.get("type") != "aws_s3_bucket_versioning":
+                continue
+            bucket = (item.get("expressions") or {}).get("bucket") or {}
+            references = list(bucket.get("references") or [])
+            if "each.value" in references:
+                references += (item.get("for_each_expression") or {}).get("references") or []
+            found[f"{prefix}{item['type']}.{item.get('name', '')}"] = references
+    return found
+
+
+def _separately_versioned_buckets(data: Dict[str, Any], resources: List[Dict]) -> Set[str]:
+    """
+    Return addresses of buckets versioned by an aws_s3_bucket_versioning resource.
+
+    Buckets are matched by name, or by reference when the name is not known
+    until apply. Anything that cannot be matched is left out, so it stays flagged.
+    """
+    references = _versioning_references(data)
+    names = set()
+    addresses = set()
+    for item in resources:
+        if item["type"] != "aws_s3_bucket_versioning" or not _has_versioning(
+            item["type"], item["values"]
+        ):
+            continue
+        if item["values"].get("bucket"):
+            names.add(item["values"]["bucket"])
+            continue
+        # Split "module.m[0].aws_s3_bucket_versioning.v[1]" into module, name and key.
+        module, _, tail = item["address"].rpartition("aws_s3_bucket_versioning.")
+        key = INSTANCE_KEY_RE.search(tail)
+        targets = set()
+        for reference in references.get(INSTANCE_KEY_RE.sub("", item["address"]), []):
+            match = re.match(r"aws_s3_bucket\.[\w-]+", reference)
+            if match:
+                explicit_key = INSTANCE_KEY_RE.match(reference, match.end())
+                targets.add((match.group(), explicit_key.group() if explicit_key else ""))
+        # "b[1]" is also listed as plain "b", so an explicit key takes priority.
+        targets = {target for target in targets if target[1]} or targets
+        if len(targets) != 1:
+            continue
+        bucket, explicit = targets.pop()
+        if explicit:
+            addresses.add(module + bucket + explicit)
+        else:
+            addresses.add(module + bucket)
+            if key:
+                addresses.add(module + bucket + key.group())
+    return addresses | {
+        item["address"]
+        for item in resources
+        if item["type"] == "aws_s3_bucket" and item["values"].get("bucket") in names
+    }
 
 
 class PolicyChecker:
@@ -199,27 +265,29 @@ class PolicyChecker:
 
     def _extract_resources(self, data: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Extract the managed resources to check from plan or state JSON."""
-        if "resource_changes" in data or "planned_values" in data:
-            # Replacements have both "create" and "delete" actions.
-            changes = [
-                (item, item.get("change", {}))
-                for item in data.get("resource_changes") or []
-                if {"create", "update"} & set(item.get("change", {}).get("actions", []))
-            ]
-            return [
-                self._resource(item, change.get("after"), change.get("after_unknown"))
-                for item, change in changes
-            ]
-
         resources = []
-        modules = [(data.get("values") or {}).get("root_module") or {}]
-        while modules:
-            module = modules.pop()
-            modules.extend(module.get("child_modules") or [])
-            for item in module.get("resources") or []:
-                if item.get("mode", "managed") == "managed":
-                    resources.append(self._resource(item, item.get("values")))
-        return resources
+        if "resource_changes" in data or "planned_values" in data:
+            for item in data.get("resource_changes") or []:
+                change = item.get("change") or {}
+                resource = self._resource(item, change.get("after"), change.get("after_unknown"))
+                # Replacements have both "create" and "delete" actions.
+                resource["pending"] = bool({"create", "update"} & set(change.get("actions") or []))
+                resources.append(resource)
+        else:
+            modules = [(data.get("values") or {}).get("root_module") or {}]
+            while modules:
+                module = modules.pop()
+                modules.extend(module.get("child_modules") or [])
+                for item in module.get("resources") or []:
+                    if item.get("mode", "managed") == "managed":
+                        resources.append(self._resource(item, item.get("values")))
+
+        # Unchanged versioning resources still count, so match before dropping them.
+        for address in _separately_versioned_buckets(data, resources):
+            for resource in resources:
+                if resource["address"] == address:
+                    resource["values"] = {**resource["values"], "versioning": [{"enabled": True}]}
+        return [resource for resource in resources if resource.get("pending", True)]
 
     def _resource(self, item: Dict[str, Any], values: Any, unknown: Any = None) -> Dict[str, Any]:
         """Normalize one plan or state resource."""
