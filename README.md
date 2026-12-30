@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://pypi.org/project/infra-guide/"><img src="https://img.shields.io/pypi/v/infra-guide?color=blue&label=PyPI" alt="PyPI version"></a>
   <a href="https://pypi.org/project/infra-guide/"><img src="https://img.shields.io/pypi/dm/infra-guide?color=blue&label=downloads" alt="PyPI downloads"></a>
-  <a href="https://github.com/iamtejas23/infra-guide/actions/workflows/publish.yml"><img src="https://github.com/iamtejas23/infra-guide/actions/workflows/publish.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/iamtejas23/infra-guide/actions/workflows/ci.yml"><img src="https://github.com/iamtejas23/infra-guide/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.8+-blue.svg" alt="Python 3.8+"></a>
 </p>
