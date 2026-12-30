@@ -9,11 +9,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Removed
-- Pillow is no longer installed; only an unused terminal logo renderer needed it
-
 ---
 
+## [0.9.9] — 2026-12-30
+
+### Removed
+- Pillow is no longer installed; only an unused terminal logo renderer needed it
+---
 ## [0.9.8] — 2026-12-30
 
 ### Fixed
