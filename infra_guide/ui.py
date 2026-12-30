@@ -57,17 +57,12 @@ class InfraGuideUI:
         self.tool_version = tool_version
         self.theme_name = DEFAULT_THEME
         self.palette = get_theme_palette(DEFAULT_THEME)
-        self.show_logo = False
         self.set_theme(theme_name)
 
     def set_theme(self, theme_name: str):
         """Apply a different palette for the current session."""
         self.theme_name = theme_name if theme_name in THEMES else DEFAULT_THEME
         self.palette = get_theme_palette(self.theme_name)
-
-    def set_logo_visibility(self, enabled: bool):
-        """Enable or disable the interactive logo."""
-        self.show_logo = enabled
 
     def clear_screen(self):
         """Clear the terminal screen."""
