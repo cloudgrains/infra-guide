@@ -6,6 +6,7 @@ import subprocess
 import os
 from typing import Dict, Any
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 from rich.panel import Panel
 from rich import box
@@ -320,7 +321,7 @@ class PreFlightValidator:
             table.add_row(
                 check["name"],
                 f"[{color}]{icon} {check['status'].upper()}[/{color}]",
-                check["message"],
+                escape(check["message"]),
             )
 
         self.console.print(table)

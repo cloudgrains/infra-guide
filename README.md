@@ -141,7 +141,8 @@ infra-guide theme --set hacker    # hacker | aurora | sunset | forest | mono | n
 ```bash
 infra-guide output                 # all outputs
 infra-guide output bucket_name     # single output
-infra-guide output --json          # raw JSON
+infra-guide output --json          # plain JSON for scripts
+infra-guide output NAME --raw      # exact value, no formatting
 ```
 
 ### State exploration

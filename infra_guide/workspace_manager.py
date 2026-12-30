@@ -7,6 +7,7 @@ from typing import Any, Dict, List
 
 from rich import box
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.prompt import Confirm, Prompt
 from rich.table import Table
@@ -93,12 +94,12 @@ class WorkspaceManager:
         ws_info = self.list_workspaces()
 
         if not ws_info.get("success"):
-            self.console.print(f"[bold red]ERROR[/bold red] {ws_info.get('error')}\n")
+            self.console.print(f"[bold red]ERROR[/bold red] {escape(str(ws_info.get('error')))}\n")
             return ws_info
 
         current = ws_info.get("current", "default")
         panel = Panel(
-            f"[bold cyan]Current workspace:[/bold cyan] [bold green]{current}[/bold green]",
+            f"[bold cyan]Current workspace:[/bold cyan] [bold green]{escape(current)}[/bold green]",
             border_style="cyan",
             box=box.ROUNDED,
             padding=(1, 2),
@@ -117,7 +118,7 @@ class WorkspaceManager:
 
         for workspace in ws_info.get("workspaces", []):
             status = "[green]CURRENT[/green]" if workspace == current else ""
-            table.add_row(workspace, status)
+            table.add_row(escape(workspace), status)
 
         self.console.print(table)
         self.console.print()
@@ -175,7 +176,7 @@ class WorkspaceManager:
         self.console.print()
         self.console.print("[cyan]Available workspaces:[/cyan]")
         for index, workspace in enumerate(workspaces, 1):
-            self.console.print(f"  {index}. {workspace}")
+            self.console.print(f"  {index}. {escape(workspace)}")
 
         self.console.print()
         workspace_name = Prompt.ask("[cyan]Enter workspace name[/cyan]")
@@ -188,11 +189,11 @@ class WorkspaceManager:
         result = self.select_workspace(workspace_name)
         if result["success"]:
             self.console.print(
-                f"[bold green]OK[/bold green] Switched to workspace: {workspace_name}"
+                f"[bold green]OK[/bold green] Switched to workspace: {escape(workspace_name)}"
             )
         else:
             self.console.print(
-                f"[bold red]ERROR[/bold red] {result['stderr'] or 'Failed to switch workspace.'}"
+                f"[bold red]ERROR[/bold red] {escape(result['stderr'] or 'Failed to switch workspace.')}"
             )
 
         Prompt.ask("[dim]Press Enter to continue[/dim]", default="")
@@ -209,10 +210,12 @@ class WorkspaceManager:
 
         result = self.create_workspace(workspace_name)
         if result["success"]:
-            self.console.print(f"[bold green]OK[/bold green] Created workspace: {workspace_name}")
+            self.console.print(
+                f"[bold green]OK[/bold green] Created workspace: {escape(workspace_name)}"
+            )
         else:
             self.console.print(
-                f"[bold red]ERROR[/bold red] {result['stderr'] or 'Failed to create workspace.'}"
+                f"[bold red]ERROR[/bold red] {escape(result['stderr'] or 'Failed to create workspace.')}"
             )
 
         Prompt.ask("[dim]Press Enter to continue[/dim]", default="")
@@ -231,7 +234,7 @@ class WorkspaceManager:
         self.console.print()
         self.console.print("[cyan]Deletable workspaces:[/cyan]")
         for index, workspace in enumerate(deletable, 1):
-            self.console.print(f"  {index}. {workspace}")
+            self.console.print(f"  {index}. {escape(workspace)}")
 
         self.console.print()
         workspace_name = Prompt.ask("[cyan]Enter workspace name to delete[/cyan]").strip()
@@ -244,7 +247,7 @@ class WorkspaceManager:
             return
 
         if not Confirm.ask(
-            f"[bold yellow]Delete workspace '{workspace_name}'?[/bold yellow]",
+            f"[bold yellow]Delete workspace '{escape(workspace_name)}'?[/bold yellow]",
             default=False,
         ):
             self.console.print("[cyan]Deletion cancelled.[/cyan]")
@@ -253,10 +256,12 @@ class WorkspaceManager:
 
         result = self.delete_workspace(workspace_name)
         if result["success"]:
-            self.console.print(f"[bold green]OK[/bold green] Deleted workspace: {workspace_name}")
+            self.console.print(
+                f"[bold green]OK[/bold green] Deleted workspace: {escape(workspace_name)}"
+            )
         else:
             self.console.print(
-                f"[bold red]ERROR[/bold red] {result['stderr'] or 'Failed to delete workspace.'}"
+                f"[bold red]ERROR[/bold red] {escape(result['stderr'] or 'Failed to delete workspace.')}"
             )
 
         Prompt.ask("[dim]Press Enter to continue[/dim]", default="")

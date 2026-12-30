@@ -6,6 +6,7 @@ import subprocess
 import json
 from typing import Dict, List, Any, Optional
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 from rich.panel import Panel
 from rich.tree import Tree
@@ -106,14 +107,14 @@ class StateExplorer:
 
         if not detail:
             self.console.print(
-                f"[bold red]ERROR Could not read resource: {resource_address}[/bold red]\n"
+                f"[bold red]ERROR Could not read resource: {escape(resource_address)}[/bold red]\n"
             )
             return
 
         syntax = Syntax(detail, "hcl", theme="ansi_dark", word_wrap=True)
         panel = Panel(
             syntax,
-            title=f"Resource Detail: {resource_address}",
+            title=f"Resource Detail: {escape(resource_address)}",
             border_style="cyan",
             box=box.ROUNDED,
         )
@@ -190,7 +191,7 @@ class StateExplorer:
         table.add_column("Type", style="blue", width=30)
 
         for idx, resource in enumerate(resources[:50], 1):  # Show first 50
-            table.add_row(str(idx), resource["address"], resource["type"])
+            table.add_row(str(idx), escape(resource["address"]), escape(resource["type"]))
 
         self.console.print(table)
 
@@ -222,9 +223,9 @@ class StateExplorer:
 
         # Add to tree
         for res_type, addresses in sorted(by_type.items())[:20]:  # Show first 20 types
-            type_branch = tree.add(f"[yellow]{res_type}[/yellow] ({len(addresses)})")
+            type_branch = tree.add(f"[yellow]{escape(res_type)}[/yellow] ({len(addresses)})")
             for address in addresses[:10]:  # Show first 10 of each type
-                type_branch.add(f"[green]{address}[/green]")
+                type_branch.add(f"[green]{escape(address)}[/green]")
             if len(addresses) > 10:
                 type_branch.add(f"[dim]... and {len(addresses) - 10} more[/dim]")
 

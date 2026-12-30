@@ -202,11 +202,11 @@ class CICDRunner:
             self.console.print(f"Exit code: {result.get('exit_code', -1)}")
 
             if result.get("error"):
-                self.console.print(f"Error: {result['error']}")
+                self.console.print(f"Error: {result['error']}", markup=False)
 
             if result.get("stderr"):
                 self.console.print("\nStderr output:")
-                self.console.print(result["stderr"])
+                self.console.print(result["stderr"], markup=False)
 
         sys.exit(result.get("exit_code", 1 if not result.get("success") else 0))
 

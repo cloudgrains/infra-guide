@@ -944,12 +944,12 @@ def run_workspace_command(args: argparse.Namespace, workspace_manager: Workspace
         result = workspace_manager.create_workspace(args.create_workspace)
         if result["success"]:
             workspace_manager.console.print(
-                f"[bold green]OK[/bold green] Created workspace: {args.create_workspace}"
+                f"[bold green]OK[/bold green] Created workspace: {escape(args.create_workspace)}"
             )
             return 0
 
         workspace_manager.console.print(
-            f"[bold red]ERROR[/bold red] {result['stderr'] or 'Failed to create workspace.'}"
+            f"[bold red]ERROR[/bold red] {escape(result['stderr'] or 'Failed to create workspace.')}"
         )
         return 1
 
@@ -957,12 +957,12 @@ def run_workspace_command(args: argparse.Namespace, workspace_manager: Workspace
         result = workspace_manager.select_workspace(args.select_workspace)
         if result["success"]:
             workspace_manager.console.print(
-                f"[bold green]OK[/bold green] Switched to workspace: {args.select_workspace}"
+                f"[bold green]OK[/bold green] Switched to workspace: {escape(args.select_workspace)}"
             )
             return 0
 
         workspace_manager.console.print(
-            f"[bold red]ERROR[/bold red] {result['stderr'] or 'Failed to switch workspace.'}"
+            f"[bold red]ERROR[/bold red] {escape(result['stderr'] or 'Failed to switch workspace.')}"
         )
         return 1
 
@@ -970,12 +970,12 @@ def run_workspace_command(args: argparse.Namespace, workspace_manager: Workspace
         result = workspace_manager.delete_workspace(args.delete_workspace)
         if result["success"]:
             workspace_manager.console.print(
-                f"[bold green]OK[/bold green] Deleted workspace: {args.delete_workspace}"
+                f"[bold green]OK[/bold green] Deleted workspace: {escape(args.delete_workspace)}"
             )
             return 0
 
         workspace_manager.console.print(
-            f"[bold red]ERROR[/bold red] {result['stderr'] or 'Failed to delete workspace.'}"
+            f"[bold red]ERROR[/bold red] {escape(result['stderr'] or 'Failed to delete workspace.')}"
         )
         return 1
 
@@ -1295,6 +1295,12 @@ def run_output_command(args: argparse.Namespace, ui: InfraGuideUI, runner: Comma
         cmd_args.append(args.output_name)
 
     result = runner.execute_capture("output", cmd_args)
+    if args.output_json or args.output_raw:
+        # Scripts read these, so pass both streams through untouched.
+        sys.stdout.write(result.get("stdout", ""))
+        sys.stderr.write(result.get("stderr", ""))
+        return 0 if result["success"] else result["exit_code"]
+
     ui.show_output_panel(result.get("stdout", ""), runner.format_command("output", cmd_args))
     if result.get("stderr"):
         ui.show_error(result["stderr"].strip())

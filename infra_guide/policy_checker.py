@@ -6,6 +6,7 @@ import json
 import re
 from typing import Any, Dict, List, Set
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 from rich.panel import Panel
 from rich import box
@@ -325,7 +326,7 @@ class PolicyChecker:
             results: Policy check results
         """
         if not results.get("success"):
-            self.console.print(f"\n[bold red]❌ {results.get('error')}[/bold red]\n")
+            self.console.print(f"\n[bold red]❌ {escape(str(results.get('error')))}[/bold red]\n")
             return
 
         total = results.get("total_checks", 0)
@@ -388,7 +389,7 @@ class PolicyChecker:
                 table.add_row(
                     f"[{color}]{severity.upper()}[/{color}]",
                     violation["policy_name"],
-                    violation["resource"],
+                    escape(violation["resource"]),
                 )
 
             self.console.print(table)

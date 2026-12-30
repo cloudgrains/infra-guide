@@ -10,6 +10,7 @@ from rich import box
 from rich.align import Align
 from rich.columns import Columns
 from rich.console import Console, Group
+from rich.markup import escape
 from rich.panel import Panel
 from rich.prompt import Confirm, Prompt
 from rich.rule import Rule
@@ -448,13 +449,14 @@ class InfraGuideUI:
     def confirm_execution(self, command: str, risk_level: str = "low") -> bool:
         """Ask user to confirm command execution."""
         default_choice = risk_level == "low"
-        return Confirm.ask(
-            (
-                f"[bold {self._color('brand')}]ig>[/] "
-                f"[bold {self._color('warning')}]exec[/] '{command}' ?"
-            ),
-            default=default_choice,
+        # Built from parts so the command is shown exactly as it will run.
+        prompt = Text.assemble(
+            ("ig>", f"bold {self._color('brand')}"),
+            " ",
+            ("exec", f"bold {self._color('warning')}"),
+            f" '{command}' ?",
         )
+        return Confirm.ask(prompt, default=default_choice)
 
     def show_command_output_header(self, command: str):
         """Display header before command execution."""
@@ -480,8 +482,8 @@ class InfraGuideUI:
         table = Table(show_header=False, box=box.SIMPLE_HEAD, padding=(0, 1), pad_edge=False)
         table.add_column(style=f"bold {self._color('accent')}", width=18)
         table.add_column(style=self._base_style())
-        table.add_row("Directory", snapshot.get("cwd", "."))
-        table.add_row("Workspace", snapshot.get("workspace", "unknown"))
+        table.add_row("Directory", Text(snapshot.get("cwd", ".")))
+        table.add_row("Workspace", Text(snapshot.get("workspace", "unknown")))
         table.add_row(
             "Readiness",
             f"[{self._color(readiness_token)}]{readiness_label}[/{self._color(readiness_token)}]",
@@ -595,21 +597,20 @@ class InfraGuideUI:
 
     def show_success(self, message: str):
         """Display success message."""
-        self.console.print(
-            f"\n[bold {self._color('success')}][+][/bold {self._color('success')}] {message}\n"
-        )
+        self._show_message("success", "[+]", message)
 
     def show_error(self, message: str):
         """Display error message."""
-        self.console.print(
-            f"\n[bold {self._color('danger')}][-][/bold {self._color('danger')}] {message}\n"
-        )
+        self._show_message("danger", "[-]", message)
 
     def show_info(self, message: str):
         """Display info message."""
-        self.console.print(
-            f"\n[bold {self._color('info')}][*][/bold {self._color('info')}] {message}\n"
-        )
+        self._show_message("info", "[*]", message)
+
+    def _show_message(self, token: str, sign: str, message: str):
+        """Print a status line, keeping the message exactly as given."""
+        style = f"bold {self._color(token)}"
+        self.console.print(Text.assemble("\n", (sign, style), f" {message}\n"))
 
     def wait_for_enter(self):
         """Wait for user to press Enter."""
@@ -705,7 +706,7 @@ class InfraGuideUI:
                     if raw_code == 0
                     else f"[{self._color('danger')}]{raw_code}[/{self._color('danger')}]"
                 )
-                table.add_row(when, label, code_str)
+                table.add_row(when, Text(label), code_str)
             content = table
 
         return Panel(
@@ -730,7 +731,7 @@ class InfraGuideUI:
             table.add_column("saved", style=self._muted_style(), width=12)
             for entry in favorites:
                 created_at = entry.get("created_at", "").split("T")[0]
-                table.add_row(entry.get("label", "command"), created_at)
+                table.add_row(Text(entry.get("label", "command")), created_at)
             content = table
 
         return Panel(
@@ -885,7 +886,7 @@ class InfraGuideUI:
                 table.add_row(
                     f"[bold {color}]{sev.upper()}[/bold {color}]",
                     v["policy_name"],
-                    v["resource"],
+                    Text(v["resource"]),
                 )
 
             self.console.print(
@@ -902,7 +903,7 @@ class InfraGuideUI:
         return box.SQUARE
 
     def _title(self, name: str) -> str:
-        return f"[bold {self._color('brand')}] {name} [/]"
+        return f"[bold {self._color('brand')}] {escape(name)} [/]"
 
     def _ascii_mark(self) -> Text:
         art = (

@@ -6,6 +6,7 @@ import subprocess
 import json
 from typing import Dict, Any
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 from rich.panel import Panel
 from rich import box
@@ -78,7 +79,9 @@ class DriftDetector:
             drift_data: Drift detection results
         """
         if not drift_data.get("success"):
-            self.console.print(f"\n[bold red]❌ {drift_data.get('error')}[/bold red]\n")
+            self.console.print(
+                f"\n[bold red]❌ {escape(str(drift_data.get('error')))}[/bold red]\n"
+            )
             return
 
         if not drift_data.get("drift_detected"):
@@ -113,7 +116,7 @@ class DriftDetector:
                 action, "❓"
             )
 
-            table.add_row(addr, f"{action_emoji} {action}", "Drift Detected")
+            table.add_row(escape(addr), f"{action_emoji} {action}", "Drift Detected")
 
         self.console.print()
         self.console.print(table)
