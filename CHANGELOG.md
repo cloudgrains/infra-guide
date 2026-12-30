@@ -9,12 +9,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+---
+
+## [0.9.5] — 2026-12-30
+
 ### Fixed
 - `output --json` and `output --raw` print the exact value instead of drawing a box around it, and send errors to stderr
 - Text in square brackets no longer disappears from messages, prompts, and tables, or crashes them
-
 ---
-
 ## [0.9.4] — 2026-12-30
 
 ### Security

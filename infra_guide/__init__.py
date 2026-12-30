@@ -2,6 +2,6 @@
 infra-guide: An interactive TUI for Terraform and OpenTofu beginners.
 """
 
-__version__ = "0.9.4"
+__version__ = "0.9.5"
 __author__ = "Infrastructure Guide Team"
 __license__ = "MIT"
