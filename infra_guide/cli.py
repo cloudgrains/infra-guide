@@ -273,7 +273,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--plan-file",
         dest="policy_plan_file",
         metavar="PATH",
-        help="saved plan file to analyse (JSON format required)",
+        help="saved plan file to analyse (default: check the current state)",
     )
 
     completion_parser = subparsers.add_parser(
@@ -1298,7 +1298,7 @@ def handle_policy_menu(ui: InfraGuideUI, runner: CommandRunner, inspector: Proje
     ui.show_banner(snapshot=inspector.inspect(include_state=False), title="Policy Checker")
     ui.show_info(
         "Policy checks validate your plan against built-in security and compliance rules.\n"
-        "  Provide a saved plan file path, or press Enter to skip."
+        "  Provide a saved plan file path, or press Enter to check the current state."
     )
     plan_file = Prompt.ask("[cyan]Plan file path (optional)[/cyan]", default="").strip() or None
     _do_policy_check(ui, runner, plan_file)
@@ -1316,17 +1316,21 @@ def _do_policy_check(ui: InfraGuideUI, runner: CommandRunner, plan_file: Optiona
         plan_json = result["stdout"]
     else:
         result = runner.execute_capture("show", ["-json"])
-        if not result["success"] or not result["stdout"].strip():
-            ui.show_info(
-                "No plan file given and no current state to inspect. "
-                "Run `infra-guide plan --out tfplan` then `infra-guide policy --plan-file tfplan`."
-            )
-            return 0
+        if not result["success"]:
+            ui.show_error(f"Could not read the current state: {result.get('stderr', '')}")
+            return 1
         plan_json = result["stdout"]
+        ui.show_info(
+            "No plan file given, so this checks the current state, not pending changes. "
+            "To check a plan: `infra-guide plan --out tfplan`, "
+            "then `infra-guide policy --plan-file tfplan`."
+        )
 
     results = checker.check_plan(plan_json)
     ui.show_policy_panel(results)
-    return 1 if results.get("violations", 0) > 0 else 0
+    if not results["success"]:
+        return 1
+    return 1 if results["violations"] > 0 else 0
 
 
 def build_command_args(command_name: str, args: argparse.Namespace) -> List[str]:

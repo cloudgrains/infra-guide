@@ -841,7 +841,9 @@ class InfraGuideUI:
             self.show_error(results.get("error", "Policy check failed."))
             return
 
-        if violations == 0:
+        if total == 0:
+            token, label = "warning", "[*] nothing checked: no resources matched a policy"
+        elif violations == 0:
             token, label = "success", "[+] all policy checks passed"
         else:
             token, label = "warning", f"[-] {violations} policy violation(s)"

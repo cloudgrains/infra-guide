@@ -110,12 +110,12 @@ infra-guide init -- --backend-config=env/dev.backend.hcl
 ### Policy as code
 
 ```bash
-# check the current directory against built-in security policies
+# check the resources already in the current state
 infra-guide policy
 
-# check a saved plan JSON
-infra-guide plan --out tfplan.json
-infra-guide policy --plan-file tfplan.json
+# check pending changes in a saved plan
+infra-guide plan --out tfplan
+infra-guide policy --plan-file tfplan
 ```
 
 Policies included out of the box:
@@ -123,9 +123,9 @@ Policies included out of the box:
 | ID | Description | Severity |
 | --- | --- | --- |
 | `no-public-s3` | S3 buckets must not have a public ACL | High |
-| `no-public-ingress` | Security groups must not allow 0.0.0.0/0 ingress | Critical |
-| `require-tags` | Resources must have `Environment` and `Owner` tags | Medium |
-| `require-encryption` | AWS resources should have encryption enabled | High |
+| `no-public-ingress` | Security groups must not allow ingress from 0.0.0.0/0 or ::/0 | Critical |
+| `require-tags` | Taggable resources must have `Environment` and `Owner` tags | Medium |
+| `require-encryption` | AWS storage resources (EBS, instance disks, RDS, EFS, and similar) should have encryption enabled | High |
 | `require-versioning` | S3 buckets should have versioning enabled | Medium |
 | `no-default-vpc` | Resources should not reference the default VPC | Low |
 
@@ -156,10 +156,12 @@ infra-guide state --detail aws_instance.web
 ### Web command center
 
 ```bash
-infra-guide web               # opens http://localhost:8765
+infra-guide web               # opens http://127.0.0.1:8765 with a per-run access token
 infra-guide web --port 9000
-infra-guide web --no-browser  # server only
+infra-guide web --no-browser  # server only; open the printed URL yourself
 ```
+
+Each run prints a URL containing a new access token, and the API rejects requests without it. Keep that URL private: anyone who has it can run commands in your workspace. Traffic is plain HTTP, so avoid `--host 0.0.0.0` on networks you do not trust.
 
 ### Workspace management
 
@@ -184,7 +186,7 @@ infra-guide cicd --skip-validation
 infra-guide doctor               # 1. understand workspace health
 infra-guide init                 # 2. initialize if needed
 infra-guide plan --out tfplan    # 3. preview and save
-infra-guide policy               # 4. check against security policies
+infra-guide policy --plan-file tfplan  # 4. check against security policies
 infra-guide apply --plan-file tfplan --yes  # 5. apply
 ```
 

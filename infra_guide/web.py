@@ -3,16 +3,18 @@ Local web command center for infra-guide.
 """
 
 import contextlib
+import hmac
 import io
 import json
 import os
+import secrets
 import shlex
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, urlsplit
 
 from infra_guide import __version__
 from infra_guide.guides import apply, destroy, init, plan
@@ -93,6 +95,11 @@ ACTION_COMMANDS = [
         "args": "",
     },
 ]
+
+
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+TOKEN_HEADER = "X-Infra-Guide-Token"
+MAX_BODY_BYTES = 1024 * 1024
 
 
 class WebCommandCenterBackend:
@@ -503,6 +510,8 @@ class WebCommandCenter:
         self.host = host
         self.port = port
         self.open_browser = open_browser
+        # Required on every API call, so only someone holding the printed URL can run commands.
+        self.token = secrets.token_urlsafe(32)
         self.backend = WebCommandCenterBackend(
             tool_name=tool_name,
             tool_version=tool_version,
@@ -516,8 +525,12 @@ class WebCommandCenter:
         server = ThreadingHTTPServer((self.host, self.port), handler)
         actual_port = server.server_address[1]
         open_host = "127.0.0.1" if self.host in ("0.0.0.0", "") else self.host
-        url = "http://{0}:{1}".format(open_host, actual_port)
+        # The fragment never leaves the browser, so the token stays out of requests and referrers.
+        url = "http://{0}:{1}/#token={2}".format(open_host, actual_port, self.token)
         print("infra-guide web is running at {0}".format(url))
+        print("Keep this URL private: anyone who has it can run commands in this workspace.")
+        if self.host not in LOOPBACK_HOSTS:
+            print("WARNING: listening beyond this machine over unencrypted HTTP.")
         print("Press Ctrl+C to stop the local web command center.")
 
         if self.open_browser:
@@ -536,13 +549,47 @@ class WebCommandCenter:
 
     def _build_handler(self):
         backend = self.backend
+        token = self.token
+        loopback_only = self.host in LOOPBACK_HOSTS
 
         class RequestHandler(BaseHTTPRequestHandler):
             def log_message(self, format: str, *args: Any) -> None:
                 return
 
+            def _request_error(self) -> Optional[str]:
+                """Reject DNS rebinding and cross-origin requests."""
+                host = self.headers.get("Host", "")
+                try:
+                    hostname = urlsplit("//" + host).hostname
+                    origin = self.headers.get("Origin")
+                    origin_host = urlsplit(origin).netloc if origin is not None else host
+                except ValueError:
+                    return "Invalid Host or Origin header."
+                if loopback_only and hostname not in LOOPBACK_HOSTS:
+                    return "Unexpected Host header."
+                if origin_host.lower() != host.lower():
+                    return "Cross-origin requests are not allowed."
+                return None
+
+            def _authorize(self, require_token: bool = True) -> bool:
+                """Send a 403 and return False unless the request may proceed."""
+                error = self._request_error()
+                if error is None and require_token:
+                    supplied = self.headers.get(TOKEN_HEADER, "")
+                    if not hmac.compare_digest(supplied.encode("utf-8"), token.encode("utf-8")):
+                        error = (
+                            "Missing or invalid access token. "
+                            "Open the full URL printed by `infra-guide web`."
+                        )
+                if error is None:
+                    return True
+                self._send_json(403, {"success": False, "error": error})
+                return False
+
             def do_GET(self) -> None:
                 parsed = urlparse(self.path)
+                if not self._authorize(require_token=parsed.path.startswith("/api/")):
+                    return
                 if parsed.path == "/":
                     self._send_html(APP_HTML)
                     return
@@ -566,7 +613,10 @@ class WebCommandCenter:
                 self._send_json(404, {"success": False, "error": "Not found."})
 
             def do_POST(self) -> None:
+                # Read the body first: closing with unread data can reset the connection.
                 payload = self._read_json_body()
+                if not self._authorize():
+                    return
                 if payload is None:
                     self._send_json(400, {"success": False, "error": "Invalid JSON body."})
                     return
@@ -608,14 +658,16 @@ class WebCommandCenter:
                 self._send_json(404, {"success": False, "error": "Not found."})
 
             def _read_json_body(self) -> Optional[Dict[str, Any]]:
-                content_length = int(self.headers.get("Content-Length", "0"))
-                if content_length <= 0:
-                    return {}
                 try:
-                    raw_body = self.rfile.read(content_length).decode("utf-8")
-                    return json.loads(raw_body)
+                    content_length = int(self.headers.get("Content-Length", "0"))
+                    if content_length <= 0:
+                        return {}
+                    if content_length > MAX_BODY_BYTES:
+                        return None
+                    payload = json.loads(self.rfile.read(content_length).decode("utf-8"))
                 except Exception:
                     return None
+                return payload if isinstance(payload, dict) else None
 
             def _send_json(self, status: int, payload: Dict[str, Any]) -> None:
                 body = json.dumps(payload).encode("utf-8")
@@ -1335,6 +1387,16 @@ APP_HTML = """<!doctype html>
       lastResult: null
     };
 
+    // Keep the token for reloads in this tab, but drop it from the address bar.
+    const urlToken = new URLSearchParams(window.location.hash.slice(1)).get("token");
+    if (urlToken) {
+      sessionStorage.setItem("infra-guide-token", urlToken);
+      history.replaceState(null, "", window.location.pathname);
+    }
+    const accessToken = urlToken || sessionStorage.getItem("infra-guide-token") || "";
+    // Pasting a new tokened URL into this tab only changes the fragment, so reload to use it.
+    window.addEventListener("hashchange", () => window.location.reload());
+
     function escapeHtml(value) {
       return String(value || "")
         .replace(/&/g, "&amp;")
@@ -1346,7 +1408,7 @@ APP_HTML = """<!doctype html>
 
     async function api(path, options = {}) {
       const response = await fetch(path, {
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Infra-Guide-Token": accessToken },
         ...options
       });
       const payload = await response.json();
@@ -1917,7 +1979,12 @@ APP_HTML = """<!doctype html>
 
     window.addEventListener("DOMContentLoaded", async () => {
       attachEvents();
-      await refreshContext();
+      try {
+        await refreshContext();
+      } catch (error) {
+        renderResult({ kind: "error", success: false, exit_code: 1, error: error.message });
+        return;
+      }
       document.getElementById("terminal-body").innerHTML = `
         <div class="terminal-block">
           <pre>Ready. Choose a runner command or use a quick diagnostic action.</pre>

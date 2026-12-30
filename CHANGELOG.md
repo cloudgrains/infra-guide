@@ -9,6 +9,17 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- `infra-guide web` now requires a per-run access token on every API call and rejects cross-origin requests and unexpected Host headers. Previously any website open in your browser could run commands, including `destroy`
+
+### Fixed
+- `policy` no longer reports "all passed" when nothing was checked. Without `--plan-file` it checks the resources in the current state
+- `policy` now checks replaced resources, null tags, S3 versioning blocks, `aws_s3_bucket_acl`, standalone security group rules, IPv6, and rules with several CIDRs
+- `policy` exits 1 when the plan or state cannot be read or evaluated
+
+### Changed
+- `require-encryption` covers only storage resources, and `require-tags` only resources that support tags
+
 ---
 
 ## [0.9.1] — 2026-09-12

@@ -9,6 +9,71 @@ from rich.table import Table
 from rich.panel import Panel
 from rich import box
 
+# Attribute that must be true for each type that supports encryption at rest.
+ENCRYPTION_ATTRIBUTES = {
+    "aws_db_instance": "storage_encrypted",
+    "aws_docdb_cluster": "storage_encrypted",
+    "aws_ebs_volume": "encrypted",
+    "aws_efs_file_system": "encrypted",
+    "aws_elasticache_replication_group": "at_rest_encryption_enabled",
+    "aws_neptune_cluster": "storage_encrypted",
+    "aws_rds_cluster": "storage_encrypted",
+    "aws_redshift_cluster": "encrypted",
+}
+REQUIRED_TAGS = ("Environment", "Owner")
+
+
+def _blocks(value: Any) -> List[Dict[str, Any]]:
+    """Normalize a nested block, which plan JSON represents as a list of objects."""
+    if isinstance(value, dict):
+        return [value]
+    return [item for item in value or [] if isinstance(item, dict)]
+
+
+def _is_true(value: Any) -> bool:
+    """Accept real booleans and the string form some providers use."""
+    return value is True or value == "true"
+
+
+def _has_public_acl(values: Dict[str, Any]) -> bool:
+    return str(values.get("acl") or "").startswith("public")
+
+
+def _is_encrypted(resource_type: str, values: Dict[str, Any]) -> bool:
+    if resource_type == "aws_instance":
+        root = _blocks(values.get("root_block_device"))
+        disks = root + _blocks(values.get("ebs_block_device"))
+        return bool(root) and all(_is_true(disk.get("encrypted")) for disk in disks)
+    return _is_true(values.get(ENCRYPTION_ATTRIBUTES[resource_type]))
+
+
+def _has_required_tags(values: Dict[str, Any]) -> bool:
+    # tags_all also contains the provider's default_tags.
+    tags = {**(values.get("tags_all") or {}), **(values.get("tags") or {})}
+    return all(tags.get(name) for name in REQUIRED_TAGS)
+
+
+def _allows_public_ingress(resource_type: str, values: Dict[str, Any]) -> bool:
+    if resource_type == "aws_security_group_rule":
+        rules = [values] if values.get("type") == "ingress" else []
+    elif resource_type == "aws_vpc_security_group_ingress_rule":
+        rules = [{"cidr_blocks": [values.get("cidr_ipv4"), values.get("cidr_ipv6")]}]
+    else:
+        rules = _blocks(values.get("ingress"))
+    return any(
+        str(cidr or "").endswith("/0")
+        for rule in rules
+        for key in ("cidr_blocks", "ipv6_cidr_blocks")
+        for cidr in rule.get(key) or []
+    )
+
+
+def _has_versioning(resource_type: str, values: Dict[str, Any]) -> bool:
+    if resource_type == "aws_s3_bucket_versioning":
+        blocks = _blocks(values.get("versioning_configuration"))
+        return any(block.get("status") == "Enabled" for block in blocks)
+    return any(_is_true(block.get("enabled")) for block in _blocks(values.get("versioning")))
+
 
 class PolicyChecker:
     """Validates infrastructure against security and compliance policies."""
@@ -22,6 +87,9 @@ class PolicyChecker:
         """
         Load built-in security and compliance policies.
 
+        Each policy lists the exact resource types it covers, or uses a
+        "prefix*" pattern. Its check receives the resource type and values.
+
         Returns:
             List of policy rules
         """
@@ -31,109 +99,95 @@ class PolicyChecker:
                 "name": "Prevent Public S3 Buckets",
                 "severity": "high",
                 "description": "S3 buckets should not be publicly accessible",
-                "resource_type": "aws_s3_bucket",
-                "check": lambda r: not r.get("acl", "").startswith("public"),
+                "resource_types": ("aws_s3_bucket", "aws_s3_bucket_acl"),
+                "check": lambda t, r: not _has_public_acl(r),
             },
             {
                 "id": "require-encryption",
                 "name": "Require Encryption at Rest",
                 "severity": "high",
-                "description": "Resources should have encryption enabled",
-                "resource_type": "aws_",
-                "check": lambda r: r.get("encrypted") is True
-                or r.get("encryption") is not None
-                or "kms_key" in r,
+                "description": "Storage resources should have encryption enabled",
+                "resource_types": ("aws_instance", *ENCRYPTION_ATTRIBUTES),
+                "check": _is_encrypted,
             },
             {
                 "id": "require-tags",
                 "name": "Require Resource Tags",
                 "severity": "medium",
-                "description": "All resources should have required tags",
-                "resource_type": "*",
-                "check": lambda r: bool(
-                    r.get("tags", {}).get("Environment") and r.get("tags", {}).get("Owner")
-                ),
+                "description": "All taggable resources should have required tags",
+                "resource_types": ("*",),
+                "check": lambda t, r: _has_required_tags(r),
             },
             {
                 "id": "no-public-ingress",
                 "name": "Prevent Wide-Open Security Groups",
                 "severity": "critical",
-                "description": "Security groups should not allow 0.0.0.0/0 ingress",
-                "resource_type": "aws_security_group",
-                "check": lambda r: not any(
-                    rule.get("cidr_blocks", []) == ["0.0.0.0/0"] for rule in r.get("ingress", [])
+                "description": "Security groups should not allow ingress from any address",
+                "resource_types": (
+                    "aws_security_group",
+                    "aws_default_security_group",
+                    "aws_security_group_rule",
+                    "aws_vpc_security_group_ingress_rule",
                 ),
+                "check": lambda t, r: not _allows_public_ingress(t, r),
             },
             {
                 "id": "require-versioning",
                 "name": "S3 Bucket Versioning",
                 "severity": "medium",
                 "description": "S3 buckets should have versioning enabled",
-                "resource_type": "aws_s3_bucket",
-                "check": lambda r: r.get("versioning", {}).get("enabled") is True,
+                "resource_types": ("aws_s3_bucket", "aws_s3_bucket_versioning"),
+                "check": _has_versioning,
             },
             {
                 "id": "no-default-vpc",
                 "name": "Avoid Default VPC Usage",
                 "severity": "low",
                 "description": "Resources should not use default VPC",
-                "resource_type": "aws_",
-                "check": lambda r: "default" not in str(r.get("vpc_id", "")).lower(),
+                "resource_types": ("aws_*",),
+                "check": lambda t, r: "default" not in str(r.get("vpc_id", "")).lower(),
             },
         ]
 
     def check_plan(self, plan_json: str) -> Dict[str, Any]:
         """
-        Check a plan against policies.
+        Check a plan, or the current state, against policies.
+
+        An error while evaluating a policy fails the whole check: a rule that
+        could not run must never look like a rule that passed.
 
         Args:
-            plan_json: JSON output from terraform/tofu plan
+            plan_json: JSON output from `terraform/tofu show -json`
 
         Returns:
             Dict with policy check results
         """
         try:
-            plan_data = json.loads(plan_json)
+            resources = self._extract_resources(json.loads(plan_json))
             violations = []
-            passed = []
-
-            resources = self._extract_resources(plan_data)
+            passed = 0
 
             for resource in resources:
-                resource_type = resource.get("type", "")
-                resource_name = resource.get("name", "")
-                resource_values = resource.get("values", {})
-
                 for policy in self.policies:
-                    if not self._matches_resource_type(policy["resource_type"], resource_type):
+                    if not self._applies(policy, resource):
                         continue
-
-                    try:
-                        if not policy["check"](resource_values):
-                            violations.append(
-                                {
-                                    "policy_id": policy["id"],
-                                    "policy_name": policy["name"],
-                                    "severity": policy["severity"],
-                                    "resource": f"{resource_type}.{resource_name}",
-                                    "description": policy["description"],
-                                }
-                            )
-                        else:
-                            passed.append(
-                                {
-                                    "policy_id": policy["id"],
-                                    "resource": f"{resource_type}.{resource_name}",
-                                }
-                            )
-                    except Exception:
-                        # Policy check failed, skip
+                    if policy["check"](resource["type"], resource["values"]):
+                        passed += 1
                         continue
+                    violations.append(
+                        {
+                            "policy_id": policy["id"],
+                            "policy_name": policy["name"],
+                            "severity": policy["severity"],
+                            "resource": resource["address"],
+                            "description": policy["description"],
+                        }
+                    )
 
             return {
                 "success": True,
-                "total_checks": len(passed) + len(violations),
-                "passed": len(passed),
+                "total_checks": passed + len(violations),
+                "passed": passed,
                 "violations": len(violations),
                 "violation_details": violations,
             }
@@ -143,29 +197,57 @@ class PolicyChecker:
         except Exception as e:
             return {"success": False, "error": f"Policy check failed: {str(e)}"}
 
-    def _extract_resources(self, plan_data: Dict) -> List[Dict]:
-        """Extract resources from plan data."""
+    def _extract_resources(self, data: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Extract the managed resources to check from plan or state JSON."""
+        if "resource_changes" in data or "planned_values" in data:
+            # Replacements have both "create" and "delete" actions.
+            changes = [
+                (item, item.get("change", {}))
+                for item in data.get("resource_changes") or []
+                if {"create", "update"} & set(item.get("change", {}).get("actions", []))
+            ]
+            return [
+                self._resource(item, change.get("after"), change.get("after_unknown"))
+                for item, change in changes
+            ]
+
         resources = []
-
-        # Handle different plan JSON formats
-        if "resource_changes" in plan_data:
-            for change in plan_data["resource_changes"]:
-                if change.get("change", {}).get("actions") in [["create"], ["update"]]:
-                    resources.append(
-                        {
-                            "type": change.get("type", ""),
-                            "name": change.get("name", ""),
-                            "values": change.get("change", {}).get("after", {}),
-                        }
-                    )
-
+        modules = [(data.get("values") or {}).get("root_module") or {}]
+        while modules:
+            module = modules.pop()
+            modules.extend(module.get("child_modules") or [])
+            for item in module.get("resources") or []:
+                if item.get("mode", "managed") == "managed":
+                    resources.append(self._resource(item, item.get("values")))
         return resources
 
-    def _matches_resource_type(self, policy_type: str, resource_type: str) -> bool:
-        """Check if policy applies to resource type."""
-        if policy_type == "*":
-            return True
-        return resource_type.startswith(policy_type)
+    def _resource(self, item: Dict[str, Any], values: Any, unknown: Any = None) -> Dict[str, Any]:
+        """Normalize one plan or state resource."""
+        resource_type = item.get("type", "")
+        values = values or {}
+        unknown = unknown if isinstance(unknown, dict) else {}
+        return {
+            "type": resource_type,
+            "address": item.get("address") or f"{resource_type}.{item.get('name', '')}",
+            "values": values,
+            # Types without tag support have no such attribute, not even a null one.
+            # Some providers use a plain list of tags, which cannot hold these keys.
+            "taggable": ("tags" in values or "tags" in unknown)
+            and isinstance(values.get("tags") or {}, dict),
+        }
+
+    def _applies(self, policy: Dict[str, Any], resource: Dict[str, Any]) -> bool:
+        """Check if a policy applies to a resource."""
+        if policy["id"] == "require-tags" and not resource["taggable"]:
+            return False
+        return any(
+            (
+                resource["type"].startswith(pattern[:-1])
+                if pattern.endswith("*")
+                else resource["type"] == pattern
+            )
+            for pattern in policy["resource_types"]
+        )
 
     def show_policy_report(self, results: Dict[str, Any]):
         """
@@ -183,7 +265,14 @@ class PolicyChecker:
         violations = results.get("violations", 0)
 
         # Summary panel
-        if violations == 0:
+        if total == 0:
+            summary = Panel(
+                "[yellow]Nothing was checked: no resources matched a policy.[/yellow]",
+                title="Policy Validation Report",
+                border_style="yellow",
+                box=box.ROUNDED,
+            )
+        elif violations == 0:
             summary = Panel(
                 f"[bold green]✅ All Policy Checks Passed![/bold green]\n\n"
                 f"[white]Checks Passed: {passed}/{total}[/white]",

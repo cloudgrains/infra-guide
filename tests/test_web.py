@@ -1,5 +1,12 @@
+import http.client
+import json
+import threading
+from http.server import ThreadingHTTPServer
+
+import pytest
+
 from infra_guide.preferences import PreferencesStore
-from infra_guide.web import WebCommandCenterBackend
+from infra_guide.web import TOKEN_HEADER, WebCommandCenter, WebCommandCenterBackend
 
 
 class DummyInspector:
@@ -169,3 +176,104 @@ def test_web_backend_records_runner_history(monkeypatch, tmp_path):
     assert result["success"] is True
     assert history[0]["command_name"] == "plan"
     assert history[0]["args"] == ["-out=tfplan"]
+
+
+# ── HTTP access control ───────────────────────────────────────────────────────
+
+DESTROY = {"command_name": "destroy", "raw_args": "", "confirm_execution": True}
+
+
+@pytest.fixture()
+def start_server(monkeypatch, tmp_path):
+    """Start the real HTTP handler and return (app, send, executed commands)."""
+    servers = []
+
+    def _start(host="127.0.0.1"):
+        services = build_backend(monkeypatch, tmp_path).services
+        executed = []
+        run = services["runner"].execute_capture
+
+        def _record(command_name, args):
+            executed.append(command_name)
+            return run(command_name, args)
+
+        services["runner"].execute_capture = _record
+        app = WebCommandCenter("tofu", "v1", services, host=host, open_browser=False)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), app._build_handler())
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        servers.append(server)
+        port = server.server_address[1]
+
+        def _send(method, path, body=None, token=None, **headers):
+            headers = {name.replace("_", "-"): value for name, value in headers.items()}
+            headers.setdefault("Host", "127.0.0.1:{0}".format(port))
+            if token is not None:
+                headers[TOKEN_HEADER] = token
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            payload = None if body is None else json.dumps(body)
+            connection.request(method, path, payload, headers)
+            response = connection.getresponse()
+            result = response.status, response.read()
+            connection.close()
+            return result
+
+        return app, _send, executed
+
+    yield _start
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+def test_api_runs_command_with_valid_token(start_server):
+    app, send, executed = start_server()
+    status, _ = send("POST", "/api/run", DESTROY, token=app.token)
+    assert status == 200
+    assert executed == ["destroy"]
+
+
+@pytest.mark.parametrize("token", [None, "", "wrong"])
+def test_api_rejects_missing_or_wrong_token(start_server, token):
+    _, send, executed = start_server()
+    assert send("POST", "/api/run", DESTROY, token=token)[0] == 403
+    assert send("GET", "/api/context", token=token)[0] == 403
+    assert executed == []
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Origin": "https://evil.example"},
+        {"Origin": "null"},
+        {"Host": "evil.example"},
+        {"Host": "evil.example", "Origin": "http://evil.example"},
+    ],
+)
+def test_api_rejects_foreign_origin_or_host_even_with_token(start_server, headers):
+    app, send, executed = start_server()
+    assert send("POST", "/api/run", DESTROY, token=app.token, **headers)[0] == 403
+    assert executed == []
+
+
+def test_api_accepts_same_origin(start_server):
+    app, send, _ = start_server()
+    headers = {"Host": "localhost:9000", "Origin": "http://localhost:9000"}
+    assert send("GET", "/api/context", token=app.token, **headers)[0] == 200
+
+
+def test_network_bind_allows_other_hostnames_but_still_needs_token(start_server):
+    app, send, _ = start_server(host="0.0.0.0")
+    assert send("GET", "/api/context", token=app.token, Host="box.lan:8765")[0] == 200
+    assert send("GET", "/api/context", Host="box.lan:8765")[0] == 403
+
+
+def test_page_loads_without_token_and_does_not_leak_it(start_server):
+    app, send, _ = start_server()
+    status, body = send("GET", "/")
+    assert status == 200
+    assert app.token.encode() not in body
+
+
+def test_non_object_json_body_is_rejected(start_server):
+    app, send, _ = start_server()
+    assert send("POST", "/api/run", ["destroy"], token=app.token)[0] == 400
