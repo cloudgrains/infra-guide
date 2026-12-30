@@ -807,7 +807,7 @@ APP_HTML = """<!doctype html>
 
     .hero {
       display: grid;
-      grid-template-columns: 180px 1fr;
+      grid-template-columns: 180px minmax(0, 1fr);
       gap: 24px;
       padding: 24px;
       border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
@@ -890,6 +890,8 @@ APP_HTML = """<!doctype html>
 
     .stack {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      align-content: start;
       gap: 18px;
     }
 
@@ -905,7 +907,8 @@ APP_HTML = """<!doctype html>
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      flex-wrap: wrap;
+      gap: 4px 12px;
       margin-bottom: 14px;
     }
 
@@ -921,6 +924,7 @@ APP_HTML = """<!doctype html>
     .subtle {
       color: var(--muted);
       font-size: 0.92rem;
+      overflow-wrap: anywhere;
     }
 
     .stats-grid {
@@ -991,7 +995,7 @@ APP_HTML = """<!doctype html>
 
     .form-grid {
       display: grid;
-      grid-template-columns: 220px 1fr 160px;
+      grid-template-columns: 220px minmax(0, 1fr) 160px;
       gap: 12px;
       align-items: end;
     }
@@ -1085,7 +1089,8 @@ APP_HTML = """<!doctype html>
 
     .list-item {
       display: grid;
-      grid-template-columns: 1fr auto;
+      grid-template-columns: minmax(0, 1fr) auto;
+      overflow-wrap: anywhere;
       gap: 10px;
       padding: 12px 14px;
       border-radius: 16px;
@@ -1212,11 +1217,22 @@ APP_HTML = """<!doctype html>
     }
 
     .workspace-row {
-      display: grid;
-      grid-template-columns: 1fr auto auto auto;
+      display: flex;
+      flex-wrap: wrap;
       gap: 10px;
       align-items: center;
       margin-top: 12px;
+    }
+
+    .workspace-row input {
+      flex: 1 1 180px;
+      width: auto;
+      min-width: 0;
+    }
+
+    .workspace-row button {
+      flex: 1 1 auto;
+      width: auto;
     }
 
     .muted-link {
@@ -1233,7 +1249,7 @@ APP_HTML = """<!doctype html>
     @media (max-width: 1100px) {
       .layout,
       .hero {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
 
       .quick-grid {
@@ -1244,9 +1260,8 @@ APP_HTML = """<!doctype html>
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
 
-      .form-grid,
-      .workspace-row {
-        grid-template-columns: 1fr;
+      .form-grid {
+        grid-template-columns: minmax(0, 1fr);
       }
     }
 
@@ -1263,7 +1278,7 @@ APP_HTML = """<!doctype html>
 
       .quick-grid,
       .stats-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
     }
   </style>

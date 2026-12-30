@@ -19,7 +19,7 @@ THEMES: Dict[str, Dict[str, str]] = {
         "accent": "green",
         "accent_alt": "bright_green",
         "surface": "green",
-        "surface_alt": "dark_green",
+        "surface_alt": "#00a32a",
         "text": "bright_green",
         "muted": "green",
         "success": "bright_green",

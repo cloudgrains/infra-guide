@@ -9,6 +9,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- The default `hacker` theme shows secondary text and borders in a readable green instead of a very dark one
+- `infra-guide web` no longer cuts off its right column in narrower windows, and fits phone screens
+
 ---
 
 ## [0.9.10] — 2026-12-30
