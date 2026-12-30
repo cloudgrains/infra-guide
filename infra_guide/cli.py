@@ -440,7 +440,7 @@ def add_passthrough_args(parser: argparse.ArgumentParser):
 
 def wants_update_notice(args: argparse.Namespace) -> bool:
     """Return True when a person is likely to read an update notice."""
-    if args.no_color or args.json or args.command == "completion":
+    if args.no_color or args.json:
         return False
     return sys.stderr.isatty()
 
@@ -449,6 +449,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     """Main entry point for the infra-guide CLI."""
     parser = build_parser()
     args = parser.parse_args(argv)
+
+    if args.command == "completion":
+        # Runs from shell startup files, so it must work without tofu or terraform.
+        print(get_completion_script(args.shell), end="")
+        return 0
 
     if args.cwd:
         try:
@@ -594,10 +599,6 @@ def dispatch_command(args: argparse.Namespace, ui: InfraGuideUI, services: Dict[
 
     if args.command == "policy":
         return run_policy_command(args, ui, services["runner"])
-
-    if args.command == "completion":
-        print(get_completion_script(args.shell), end="")
-        return 0
 
     if args.command in GUIDE_MODULES:
         command_args = build_command_args(args.command, args)
@@ -923,8 +924,7 @@ def run_doctor(
 def run_state_command(args: argparse.Namespace, state_explorer: StateExplorer) -> int:
     """Run one of the state explorer direct commands."""
     if args.detail:
-        state_explorer.show_resource_detail_panel(args.detail)
-        return 0
+        return 0 if state_explorer.show_resource_detail_panel(args.detail) else 1
 
     if args.list_resources:
         state_explorer.show_resources_list()

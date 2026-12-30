@@ -6,6 +6,10 @@ to their shell rc file to enable tab completion for all infra-guide
 subcommands, flags, and theme names.
 """
 
+import argparse
+import re
+from typing import Dict, List, Tuple
+
 from infra_guide.preferences import THEMES
 
 _SUBCOMMANDS = [
@@ -104,9 +108,76 @@ complete -F _infra_guide_completion infra-guide
 """
 
 
+def _parsers() -> (
+    Tuple[argparse.ArgumentParser, Dict[str, argparse.ArgumentParser], Dict[str, str]]
+):
+    """Return the main parser, its subcommand parsers, and their descriptions."""
+    from infra_guide.cli import build_parser
+
+    parser = build_parser()
+    action = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    # argparse offers no public way to list its commands and options.
+    descriptions = {item.dest: item.help or "" for item in action._choices_actions}
+    return parser, dict(action.choices), descriptions
+
+
+def _options(parser: argparse.ArgumentParser) -> List[argparse.Action]:
+    return [action for action in parser._actions if action.option_strings]
+
+
+def _positional_choices(parser: argparse.ArgumentParser) -> List[str]:
+    """Return the allowed values of the first positional argument, if it has any."""
+    for action in parser._actions:
+        if not action.option_strings and action.choices:
+            return [] if isinstance(action.choices, dict) else [str(c) for c in action.choices]
+    return []
+
+
+def _help(action: argparse.Action) -> str:
+    return (action.help or "").replace("%(prog)s", "infra-guide")
+
+
+def _zsh_quote(text: str) -> str:
+    return "'" + text.replace("'", "'\\''") + "'"
+
+
+def _zsh_specs(parser: argparse.ArgumentParser) -> List[str]:
+    """Build _arguments specs for the options and choices of one parser."""
+    specs = []
+    for action in _options(parser):
+        description = re.sub(r"([\\\[\]:])", r"\\\1", _help(action))
+        repeat = "*" if isinstance(action, argparse._AppendAction) else ""
+        for option in action.option_strings:
+            if action.nargs == 0:
+                specs.append(f"{repeat}{option}[{description}]")
+                continue
+            if action.choices:
+                values = f"({' '.join(action.choices)})"
+            elif action.dest == "cwd":
+                values = "_files -/"
+            elif action.metavar == "PATH":
+                values = "_files"
+            else:
+                values = " "
+            specs.append(
+                f"{repeat}{option}=[{description}]:{action.metavar or action.dest}:{values}"
+            )
+    choices = _positional_choices(parser)
+    if choices:
+        specs.append(f"1:value:({' '.join(choices)})")
+    return [_zsh_quote(spec) for spec in specs]
+
+
 def _zsh_script() -> str:
-    subcommands = "\n    ".join(f"'{s}'" for s in _SUBCOMMANDS)
-    themes = " ".join(_THEME_NAMES)
+    parser, commands, descriptions = _parsers()
+    separator = " \\\n        "
+    command_list = "\n        ".join(
+        _zsh_quote(f"{name}:{descriptions.get(name, '')}") for name in commands
+    )
+    cases = "\n".join(
+        f"        {name})\n            _arguments {separator.join(_zsh_specs(command))}\n            ;;"
+        for name, command in commands.items()
+    )
     return f"""\
 #compdef infra-guide
 # infra-guide zsh completion
@@ -114,130 +185,110 @@ def _zsh_script() -> str:
 #   eval "$(infra-guide completion zsh)"
 
 _infra_guide() {{
-    local -a subcommands
-    subcommands=(
-    {subcommands}
+    local curcontext="$curcontext" state line
+    typeset -A opt_args
+    local -a commands
+    commands=(
+        {command_list}
     )
 
-    _arguments \\
-        '(--tool)--tool[force IaC tool]:tool:(tofu terraform)' \\
-        '(--theme)--theme[session theme]:theme:({themes})' \\
-        '(--no-color)--no-color[disable colour output]' \\
-        '(--version)--version[print version]' \\
-        '1:command:->subcmd' \\
-        '*::args:->args'
+    _arguments -C{separator}{separator.join(_zsh_specs(parser))}{separator}'1:command:->command'{separator}'*::argument:->arguments' && return 0
 
-    case $state in
-        subcmd)
-            _describe 'subcommand' subcommands
-            ;;
-        args)
-            case $words[1] in
-                theme)
-                    _arguments \\
-                        '--list[list themes]' \\
-                        '--set[save theme]:theme:({themes})'
-                    ;;
-                guide)
-                    _arguments '1:command:(init plan apply destroy)'
-                    ;;
-                completion)
-                    _arguments '1:shell:(bash zsh fish)'
-                    ;;
-                plan)
-                    _arguments \\
-                        '--out[plan file]:file:_files' \\
-                        '--detailed-exitcode' \\
-                        '--refresh-only' \\
-                        '--no-refresh' \\
-                        '--var[variable]:VAR:' \\
-                        '--var-file[var file]:file:_files' \\
-                        '--target[resource]:address:'
-                    ;;
-                apply)
-                    _arguments \\
-                        '--plan-file[plan file]:file:_files' \\
-                        '--yes[auto-approve]' \\
-                        '--var[variable]:VAR:' \\
-                        '--var-file[var file]:file:_files' \\
-                        '--target[resource]:address:'
-                    ;;
-                destroy)
-                    _arguments '--yes[auto-approve]'
-                    ;;
-                web)
-                    _arguments \\
-                        '--port[port]:port:' \\
-                        '--host[host]:host:' \\
-                        '--no-browser'
-                    ;;
-                state)
-                    _arguments '--list' '--tree' '--detail[address]:address:'
-                    ;;
-                workspace)
-                    _arguments '--list' '--select[name]:name:' '--create[name]:name:' '--delete[name]:name:'
-                    ;;
-            esac
-            ;;
+    if [[ $state == command ]]; then
+        _describe -t commands 'infra-guide command' commands
+        return
+    fi
+
+    case $words[1] in
+{cases}
     esac
 }}
 
-_infra_guide "$@"
+if [[ $zsh_eval_context[-1] == loadautofunc ]]; then
+    # Installed as a file in $fpath.
+    _infra_guide "$@"
+else
+    # Loaded with eval or source.
+    (( $+functions[compdef] )) || {{ autoload -Uz compinit && compinit }}
+    compdef _infra_guide infra-guide
+fi
 """
 
 
+def _fish_quote(text: str) -> str:
+    return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def _fish_lines(parser: argparse.ArgumentParser, condition: str) -> List[str]:
+    """Build complete commands for the options and choices of one parser."""
+    prefix = f"complete -c infra-guide -n {_fish_quote(condition)}"
+    lines = []
+    for action in _options(parser):
+        parts = [prefix]
+        for option in action.option_strings:
+            parts.append(f"-l {option[2:]}" if option.startswith("--") else f"-s {option[1:]}")
+        if action.choices:
+            parts.append(f"-x -a {_fish_quote(' '.join(action.choices))}")
+        elif action.dest == "cwd":
+            parts.append("-x -a '(__fish_complete_directories)'")
+        elif action.metavar == "PATH":
+            parts.append("-r -F")
+        elif action.nargs != 0:
+            parts.append("-x")
+        parts.append(f"-d {_fish_quote(_help(action))}")
+        lines.append(" ".join(parts))
+    choices = _positional_choices(parser)
+    if choices:
+        lines.append(f"{prefix} -a {_fish_quote(' '.join(choices))}")
+    return lines
+
+
 def _fish_script() -> str:
-    subcommands = "\n".join(
-        f"complete -c infra-guide -f -n '__fish_use_subcommand' -a '{s}'" for s in _SUBCOMMANDS
+    parser, commands, descriptions = _parsers()
+    takes_value = " ".join(
+        option
+        for action in _options(parser)
+        if action.nargs != 0
+        for option in action.option_strings
     )
-    themes = " ".join(_THEME_NAMES)
+    needs_command = "not __infra_guide_command >/dev/null"
+    lines = _fish_lines(parser, needs_command)
+    for name in commands:
+        lines.append(
+            f"complete -c infra-guide -n {_fish_quote(needs_command)} "
+            f"-a {name} -d {_fish_quote(descriptions.get(name, ''))}"
+        )
+    for name, command in commands.items():
+        lines.extend(_fish_lines(command, f"contains -- {name} (__infra_guide_command)"))
+    completions = "\n".join(lines)
     return f"""\
 # infra-guide fish completion
 # Add this line to ~/.config/fish/config.fish:
 #   infra-guide completion fish | source
 
-function __fish_use_subcommand
-    set cmd (commandline -opc)
-    if test (count $cmd) -eq 1
-        return 0
+# Print the subcommand typed so far, skipping global options and their values.
+function __infra_guide_command
+    set -l tokens (commandline -opc)
+    set -l skip 0
+    for token in $tokens[2..-1]
+        if test $skip -eq 1
+            set skip 0
+            continue
+        end
+        switch $token
+            case {takes_value}
+                set skip 1
+            case '-*'
+            case '*'
+                echo $token
+                return 0
+        end
     end
     return 1
 end
 
-# Global flags
-complete -c infra-guide -l tool -d 'Force IaC tool' -a 'tofu terraform'
-complete -c infra-guide -l theme -d 'Session theme' -a '{themes}'
-complete -c infra-guide -l no-color -d 'Disable colour output'
-complete -c infra-guide -l version -d 'Print version'
-complete -c infra-guide -l cwd -d 'Working directory' -r
-
-# Subcommands
-{subcommands}
-
-# Theme args
-complete -c infra-guide -f -n '__fish_seen_subcommand_from theme' -l list -d 'List themes'
-complete -c infra-guide -f -n '__fish_seen_subcommand_from theme' -l set -d 'Save theme' -a '{themes}'
-
-# Plan args
-complete -c infra-guide -f -n '__fish_seen_subcommand_from plan' -l out -d 'Save plan file' -r
-complete -c infra-guide -f -n '__fish_seen_subcommand_from plan' -l detailed-exitcode
-complete -c infra-guide -f -n '__fish_seen_subcommand_from plan' -l refresh-only
-complete -c infra-guide -f -n '__fish_seen_subcommand_from plan' -l no-refresh
-complete -c infra-guide -f -n '__fish_seen_subcommand_from plan apply destroy' -l var -d 'Variable KEY=VALUE'
-complete -c infra-guide -f -n '__fish_seen_subcommand_from plan apply destroy' -l var-file -d 'Variable file' -r
-complete -c infra-guide -f -n '__fish_seen_subcommand_from plan apply destroy' -l target -d 'Resource address'
-
-# Apply args
-complete -c infra-guide -f -n '__fish_seen_subcommand_from apply' -l plan-file -d 'Apply saved plan' -r
-complete -c infra-guide -f -n '__fish_seen_subcommand_from apply destroy' -l yes -d 'Auto-approve'
-
-# Web args
-complete -c infra-guide -f -n '__fish_seen_subcommand_from web' -l port -d 'HTTP port'
-complete -c infra-guide -f -n '__fish_seen_subcommand_from web' -l host -d 'Bind host'
-complete -c infra-guide -f -n '__fish_seen_subcommand_from web' -l no-browser
-
-# Completion args
-complete -c infra-guide -f -n '__fish_seen_subcommand_from completion' -a 'bash zsh fish'
+complete -c infra-guide -f
+{completions}
 """
 
 

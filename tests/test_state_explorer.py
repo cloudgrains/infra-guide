@@ -1,6 +1,9 @@
 """Tests for StateExplorer."""
 
 import json
+import pytest
+
+from infra_guide import cli
 from infra_guide.state_explorer import StateExplorer
 
 
@@ -155,3 +158,11 @@ def test_overview_counts_resources_in_nested_modules(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Total Resources: 4" in out
     assert "Resource Types: 2" in out
+
+
+@pytest.mark.parametrize("detail, code", [("id = 1", 0), (None, 1)])
+def test_state_detail_exit_code(monkeypatch, detail, code):
+    explorer = StateExplorer("tofu")
+    monkeypatch.setattr(explorer, "show_resource_detail", lambda address: detail)
+    args = cli.build_parser().parse_args(["state", "--detail", "a.b"])
+    assert cli.run_state_command(args, explorer) == code

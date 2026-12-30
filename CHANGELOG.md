@@ -9,6 +9,15 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- zsh completion now registers when loaded with `eval`; it previously failed with an error and never worked
+- fish completion no longer replaces fish's own `__fish_use_subcommand` helper, which other commands' completions rely on, and it works after global options such as `--theme neon`
+- `completion` works without `tofu` or `terraform` installed
+- `state --detail` exits 1 when the resource cannot be read
+
+### Changed
+- zsh and fish completion are generated from the CLI definition, so they cover every command and option
+
 ---
 
 ## [0.9.6] — 2026-12-30

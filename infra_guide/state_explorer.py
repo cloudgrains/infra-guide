@@ -99,8 +99,8 @@ class StateExplorer:
         except Exception:
             return None
 
-    def show_resource_detail_panel(self, resource_address: str):
-        """Display detailed information for a specific resource."""
+    def show_resource_detail_panel(self, resource_address: str) -> bool:
+        """Display one resource. Return False when it could not be read."""
         self.console.print()
 
         detail = self.show_resource_detail(resource_address)
@@ -109,7 +109,7 @@ class StateExplorer:
             self.console.print(
                 f"[bold red]ERROR Could not read resource: {escape(resource_address)}[/bold red]\n"
             )
-            return
+            return False
 
         syntax = Syntax(detail, "hcl", theme="ansi_dark", word_wrap=True)
         panel = Panel(
@@ -120,6 +120,7 @@ class StateExplorer:
         )
         self.console.print(panel)
         self.console.print()
+        return True
 
     def show_state_overview(self):
         """Display an overview of the state file."""
