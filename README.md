@@ -1,7 +1,13 @@
-# infra-guide
+<h1 align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/hero-still.webp">
+    <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/hero.webp" alt="infra-guide" width="860">
+  </picture>
+</h1>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/infra-guide.png" alt="infra-guide logo" width="360">
+  <b>A friendly command center for Terraform and OpenTofu.</b><br>
+  Check your workspace, preview changes, and catch risky ones before you apply.
 </p>
 
 <p align="center">
@@ -12,53 +18,139 @@
   <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/python-3.8+-blue.svg" alt="Python 3.8+"></a>
 </p>
 
-A product-grade CLI and interactive command center for Terraform and OpenTofu. Blends guide-first workflows, direct subcommands, workspace diagnostics, policy checks, and automation-friendly commands — so the tool works equally well for learning and day-to-day operations.
+<p align="center">
+  <a href="#installation">Install</a> &nbsp;|&nbsp;
+  <a href="#features">Features</a> &nbsp;|&nbsp;
+  <a href="#commands">Commands</a> &nbsp;|&nbsp;
+  <a href="#usage-examples">Examples</a> &nbsp;|&nbsp;
+  <a href="#security-and-privacy">Security</a>
+</p>
 
-## Features
-
-- **Interactive TUI dashboard** — themed readiness panel, workspace info, recent commands, and favorites
-- **Direct CLI subcommands** — `init`, `plan`, `apply`, `destroy`, `fmt`, `state`, `workspace`, `cicd`, `output`, `policy`, and more
-- **Doctor mode** — workspace health checks with actionable recommendations and optional drift detection
-- **Policy checks** — built-in security policy engine (no-public-S3, open security groups, missing tags, encryption, versioning)
-- **Web command center** — launch a local browser UI (`infra-guide web`) powered by the same backend as the TUI
-- **Themes** — `hacker` (default CRT/phosphor shell), `aurora`, `sunset`, `forest`, `mono`, `neon` — persisted across sessions
-- **Shell completion** — one-line setup for bash, zsh, and fish
-- **Update notifications** — background PyPI check, cached for 24 h and shown on stderr so it never mixes with command output
-- **Cost insight** — analyzes saved plan JSON for AWS cost-impact hints before `apply`
-- **Command history and favorites** — rerun support inside the TUI
-- **Local-only** — no telemetry, no credential handling, no cloud calls beyond what your IaC tool makes
+<p align="center">
+  <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/demo.webp" alt="Terminal recording: infra-guide doctor passes, then infra-guide policy finds five problems in a saved plan, including a security group open to the internet" width="860">
+</p>
 
 ## Installation
 
 ```bash
-pip install infra-guide
-# or
 pipx install infra-guide
 ```
 
+Or use `pip install infra-guide`. You need Python 3.8 or newer, and `tofu` or `terraform` on your `PATH`. Works on Linux, macOS, and Windows.
+
 ## Quick start
 
-```bash
-# interactive mode
-infra-guide
+Run it inside a Terraform or OpenTofu project:
 
-# direct CLI
-infra-guide doctor
-infra-guide plan --out tfplan
-infra-guide apply --plan-file tfplan --yes
+```bash
+infra-guide                                     # open the interactive command center
+infra-guide doctor                              # check the workspace
+infra-guide plan --out tfplan                   # preview and save changes
+infra-guide policy --plan-file tfplan           # look for security problems
+infra-guide apply --plan-file tfplan --yes      # apply exactly what you reviewed
 ```
 
-## Shell completion
+## Features
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/layout-dashboard.svg" width="28" height="28" alt=""><br>
+      <b>Interactive command center</b><br>
+      A themed dashboard with workspace status, every command, recent history, and favorites you can rerun.
+    </td>
+    <td width="50%" valign="top">
+      <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/stethoscope.svg" width="28" height="28" alt=""><br>
+      <b>Doctor</b><br>
+      Checks setup, syntax, formatting, backend, and variables, then recommends what to do next.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/shield-check.svg" width="28" height="28" alt=""><br>
+      <b>Policy checks</b><br>
+      Finds public S3 buckets, open security groups, unencrypted storage, and missing tags before you apply.
+    </td>
+    <td width="50%" valign="top">
+      <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/globe.svg" width="28" height="28" alt=""><br>
+      <b>Web command center</b><br>
+      The same tools in your browser, served locally and protected by a per-run access token.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/coins.svg" width="28" height="28" alt=""><br>
+      <b>Cost hints</b><br>
+      Reads a saved plan and points out AWS changes likely to affect your bill.
+    </td>
+    <td width="50%" valign="top">
+      <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/workflow.svg" width="28" height="28" alt=""><br>
+      <b>CI/CD mode</b><br>
+      One command for init, validate, and plan, with clear reasons and exit codes when a step fails.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/palette.svg" width="28" height="28" alt=""><br>
+      <b>Six themes</b><br>
+      Switch with one command. Your choice is remembered.
+    </td>
+    <td width="50%" valign="top">
+      <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/eye-off.svg" width="28" height="28" alt=""><br>
+      <b>Private by design</b><br>
+      No telemetry. Variable values are hidden before a command is saved to history.
+    </td>
+  </tr>
+</table>
+
+## See it in action
+
+### <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/layout-dashboard.svg" width="22" height="22" alt=""> Command center
+
+Run `infra-guide` with no arguments. Every command shows its risk level before you pick it.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/command-center.webp" alt="The infra-guide command center showing workspace status and a menu of 16 commands with risk levels" width="760">
+</p>
+
+### <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/palette.svg" width="22" height="22" alt=""> Themes
+
+Choose from `hacker` (the default), `aurora`, `sunset`, `forest`, `neon`, and `mono`.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/themes.webp" alt="The command center switching through its six color themes" width="760">
+</p>
 
 ```bash
-# bash — add to ~/.bashrc
-eval "$(infra-guide completion bash)"
+infra-guide theme --list
+infra-guide theme --set neon
+```
 
-# zsh — add to ~/.zshrc
-eval "$(infra-guide completion zsh)"
+### <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/globe.svg" width="22" height="22" alt=""> Web command center
 
-# fish — add to ~/.config/fish/config.fish
-infra-guide completion fish | source
+<p align="center">
+  <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/web.webp" alt="The infra-guide web command center in a browser, with a workspace snapshot, quick actions, and recent commands" width="860">
+</p>
+
+```bash
+infra-guide web               # opens http://127.0.0.1:8765 with a per-run access token
+infra-guide web --port 9000
+infra-guide web --no-browser  # server only; open the printed URL yourself
+```
+
+Each run prints a URL containing a new access token, and the API rejects requests without it. Keep that URL private: anyone who has it can run commands in your workspace. Traffic is plain HTTP, so avoid `--host 0.0.0.0` on networks you do not trust.
+
+### <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/icons/list-tree.svg" width="22" height="22" alt=""> State explorer
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/iamtejas23/infra-guide/main/img/state-tree.webp" alt="infra-guide state --tree listing six resources, including resources inside a module" width="700">
+</p>
+
+```bash
+infra-guide state                  # overview
+infra-guide state --list           # flat list
+infra-guide state --tree           # grouped tree view
+infra-guide state --detail aws_instance.web
 ```
 
 ## Commands
@@ -129,13 +221,6 @@ Policies included out of the box:
 | `require-versioning` | S3 buckets should have versioning enabled | Medium |
 | `no-default-vpc` | Resources should not reference the default VPC | Low |
 
-### Themes
-
-```bash
-infra-guide theme --list
-infra-guide theme --set hacker    # hacker | aurora | sunset | forest | mono | neon
-```
-
 ### Output values
 
 ```bash
@@ -144,25 +229,6 @@ infra-guide output bucket_name     # single output
 infra-guide output --json          # plain JSON for scripts
 infra-guide output NAME --raw      # exact value, no formatting
 ```
-
-### State exploration
-
-```bash
-infra-guide state                  # overview
-infra-guide state --list           # flat list
-infra-guide state --tree           # grouped tree view
-infra-guide state --detail aws_instance.web
-```
-
-### Web command center
-
-```bash
-infra-guide web               # opens http://127.0.0.1:8765 with a per-run access token
-infra-guide web --port 9000
-infra-guide web --no-browser  # server only; open the printed URL yourself
-```
-
-Each run prints a URL containing a new access token, and the API rejects requests without it. Keep that URL private: anyone who has it can run commands in your workspace. Traffic is plain HTTP, so avoid `--host 0.0.0.0` on networks you do not trust.
 
 ### Workspace management
 
@@ -181,14 +247,17 @@ infra-guide cicd --skip-init
 infra-guide cicd --skip-validation
 ```
 
-## Suggested workflow
+## Shell completion
 
 ```bash
-infra-guide doctor               # 1. understand workspace health
-infra-guide init                 # 2. initialize if needed
-infra-guide plan --out tfplan    # 3. preview and save
-infra-guide policy --plan-file tfplan  # 4. check against security policies
-infra-guide apply --plan-file tfplan --yes  # 5. apply
+# bash — add to ~/.bashrc
+eval "$(infra-guide completion bash)"
+
+# zsh — add to ~/.zshrc
+eval "$(infra-guide completion zsh)"
+
+# fish — add to ~/.config/fish/config.fish
+infra-guide completion fish | source
 ```
 
 ## Security and privacy
@@ -211,7 +280,10 @@ black infra_guide/
 flake8 infra_guide/ --max-line-length=100
 ```
 
-## Release to PyPI
+<details>
+<summary><b>Release to PyPI</b></summary>
+
+See the [publishing guide](https://github.com/iamtejas23/infra-guide/blob/main/PUBLISH_GUIDE.md) for the full process.
 
 Version lives in **two files that must stay identical**: `pyproject.toml` and `infra_guide/__init__.py`. After your feature work is committed and the tree is clean, bump with npm-style commands. Each command takes the current version, adds **exactly one** patch/minor/major step, refuses if that number already exists on PyPI or as a git tag, then commits, tags `vX.Y.Z`, and pushes. GitHub Actions publishes https://pypi.org/project/infra-guide/.
 
@@ -255,7 +327,10 @@ Rules the script enforces:
 
 `--no-push` creates the commit and tag locally only. `--offline` skips the PyPI check.
 
-## Project structure
+</details>
+
+<details>
+<summary><b>Project structure</b></summary>
 
 ```text
 infra-guide/
@@ -287,6 +362,10 @@ infra-guide/
 └── README.md
 ```
 
+</details>
+
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/iamtejas23/infra-guide/blob/main/LICENSE). Icons are from [Lucide](https://lucide.dev) (ISC license).
+
+Terraform is a trademark of HashiCorp. infra-guide is an independent project, not affiliated with HashiCorp or OpenTofu.
